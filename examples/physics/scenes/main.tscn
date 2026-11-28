@@ -9,8 +9,8 @@
 [node name="Root" type="Node3D" parent="."]
 script = ExtResource("script_demo")
 
-[node name="Camera" type="Camera3D" parent="Root"]
-transform = Transform3D(-0.983948, -0.050620, 0.171123, 0.178453, -0.279108, 0.943532, 0.000000, 0.469873, 0.138994, 3.860000, 6.500000, 12.230000)
+[node name="Camera" type="Camera3D" parent="Player"]
+transform = Transform3D(0.998564, -0.015196, 0.051372, 0.053572, 0.283254, -0.957547, 0.000000, 0.469873, 0.138994, 3.860000, 6.500000, 12.230000)
 fov = 30.000000
 near = 0.050000
 far = 100.000000
@@ -82,7 +82,7 @@ tint_enabled = true
 tint = Vector3(0.300000, 0.360000, 0.480000)
 
 [node name="RampLeft" type="StaticBody3D" parent="Root"]
-transform = Transform3D(-1.000000, -0.000000, 0.000000, 0.000000, -0.961055, 0.276356, 0.000000, 0.276356, 0.961055, -2.600000, 0.750000, 2.200000)
+transform = Transform3D(1.000000, 0.000000, 0.000000, 0.000000, 0.961055, -0.276356, 0.000000, 0.276356, 0.961055, -2.600000, 0.750000, 2.200000)
 collider_shape = "aabb"
 collider_extents = Vector3(1.800000, 0.200000, 1.200000)
 mass = 1.000000
