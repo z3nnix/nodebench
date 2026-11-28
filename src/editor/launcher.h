@@ -77,6 +77,7 @@ long long launcher_project_modified(const launcher_recent_t* entry);
 int launcher_import_project(launcher_t* launcher, const char* path);
 int launcher_create_project(const char* parent, const char* name, launcher_recent_t* out);
 void launcher_make_spawn_args(launcher_spawn_args_t* args, const launcher_recent_t* entry, int editor);
+int launcher_prepare_open_project(launcher_t* launcher, int editor, launcher_spawn_args_t* args);
 int launcher_open_project(launcher_t* launcher, engine_t* engine, int editor);
 
 #endif

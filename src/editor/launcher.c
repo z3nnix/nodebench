@@ -511,24 +511,14 @@ void launcher_make_spawn_args(launcher_spawn_args_t* args, const launcher_recent
 }
 
 int launcher_open_project(launcher_t* launcher, engine_t* engine, int editor) {
-	if (!launcher || !engine || launcher->selected < 0 || launcher->selected >= launcher->recent_count) { return 0; }
-	const launcher_recent_t* entry = &launcher->recent[launcher->selected];
-	if (!launcher_is_dir(entry->root)) {
-		char name[NB_LAUNCHER_NAME_MAX];
-		launcher_basename(entry->root, name, sizeof(name));
-		snprintf(launcher->status, sizeof(launcher->status), "project folder not found: %s", name);
-		return 0;
-	}
-	launcher_recent_add(launcher, entry);
-	launcher_recent_save(launcher, launcher->settings_path);
+	if (!launcher || !engine) { return 0; }
 	launcher_spawn_args_t args;
-	launcher_make_spawn_args(&args, &launcher->recent[launcher->selected], editor);
+	if (!launcher_prepare_open_project(launcher, editor, &args)) { return 0; }
 	pid_t pid = 0;
 	if (posix_spawn(&pid, args.exe, NULL, NULL, args.argv, environ) != 0) {
 		snprintf(launcher->status, sizeof(launcher->status), "could not start nodebench");
 		return 0;
 	}
-	snprintf(launcher->status, sizeof(launcher->status), "starting %s in %s mode", entry->name, editor ? "editor" : "game");
 	launcher->exit_requested = 1;
 	return 1;
 }
@@ -643,6 +633,35 @@ static void launcher_select_root(launcher_t* launcher, const char* root) {
 			return;
 		}
 	}
+}
+
+int launcher_prepare_open_project(launcher_t* launcher, int editor, launcher_spawn_args_t* args) {
+	if (!launcher || !args || launcher->selected < 0 || launcher->selected >= launcher->recent_count) { return 0; }
+	launcher_recent_t chosen = launcher->recent[launcher->selected];
+	if (!launcher_is_dir(chosen.root)) {
+		char name[NB_LAUNCHER_NAME_MAX];
+		launcher_basename(chosen.root, name, sizeof(name));
+		snprintf(launcher->status, sizeof(launcher->status), "project folder not found: %s", name);
+		return 0;
+	}
+	char root[PATH_MAX];
+	if (!launcher_absolute_path(chosen.root, root, sizeof(root))) { return 0; }
+	if (!launcher_recent_add(launcher, &chosen)) { return 0; }
+	launcher_recent_save(launcher, launcher->settings_path);
+	int promoted = -1;
+	for (int i = 0; i < launcher->recent_count; i++) {
+		if (strcmp(launcher->recent[i].root, root) == 0) {
+			promoted = i;
+			break;
+		}
+	}
+	if (promoted < 0) { return 0; }
+	launcher->selected = promoted;
+	launcher_apply_filter(launcher);
+	const launcher_recent_t* entry = &launcher->recent[promoted];
+	launcher_make_spawn_args(args, entry, editor);
+	snprintf(launcher->status, sizeof(launcher->status), "starting %s in %s mode", entry->name, editor ? "editor" : "game");
+	return 1;
 }
 
 static void launcher_move_selection(launcher_t* launcher, int delta) {

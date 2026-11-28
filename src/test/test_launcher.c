@@ -132,6 +132,40 @@ static void test_recent_and_spawn(void) {
 	test_remove_tree(parent);
 }
 
+static void test_open_project_prepares_selected_root(void) {
+	char root[] = "/tmp/nodebench_launcher_open_XXXXXX";
+	char* parent = mkdtemp(root);
+	assert(parent != NULL);
+	launcher_recent_t alpha;
+	launcher_recent_t zeta;
+	memset(&alpha, 0, sizeof(alpha));
+	memset(&zeta, 0, sizeof(zeta));
+	assert(launcher_create_project(parent, "alpha", &alpha) == 1);
+	assert(launcher_create_project(parent, "zeta", &zeta) == 1);
+
+	launcher_t launcher;
+	memset(&launcher, 0, sizeof(launcher));
+	snprintf(launcher.settings_path, sizeof(launcher.settings_path), "%s/launcher.ini", parent);
+	assert(launcher_recent_add(&launcher, &alpha) == 1);
+	assert(launcher_recent_add(&launcher, &zeta) == 1);
+	assert(launcher.recent_count == 2);
+	launcher.selected = 1;
+	assert(strcmp(launcher.recent[launcher.selected].name, "zeta") == 0);
+
+	launcher_spawn_args_t args;
+	assert(launcher_prepare_open_project(&launcher, 0, &args) == 1);
+	char expected[PATH_MAX + 32];
+	snprintf(expected, sizeof(expected), "--project=%s", zeta.root);
+	assert(strcmp(args.argv[1], "--mode=game") == 0);
+	assert(strcmp(args.argv[2], expected) == 0);
+	assert(strncmp(args.argv[3], "--scene=res://", 14) == 0);
+	assert(strstr(launcher.status, "zeta") != NULL);
+	assert(launcher.selected == 0);
+	assert(strcmp(launcher.recent[launcher.selected].root, zeta.root) == 0);
+
+	test_remove_tree(parent);
+}
+
 static void test_filter_sort_and_import(void) {
 	char root[] = "/tmp/nodebench_launcher_filter_XXXXXX";
 	char* parent = mkdtemp(root);
@@ -206,6 +240,7 @@ static void test_filter_sort_and_import(void) {
 int main(void) {
 	test_cli_detection();
 	test_recent_and_spawn();
+	test_open_project_prepares_selected_root();
 	test_filter_sort_and_import();
 	printf("test_launcher ok\n");
 	return 0;
