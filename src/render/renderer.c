@@ -60,6 +60,102 @@ static int triangle_compare(const void* a, const void* b) {
 	return 0;
 }
 
+static void renderer_project_vertex(renderer_t* renderer, projected_vertex_t* projected) {
+	const render_config_t* config = renderer->config;
+	int width = renderer->framebuffer->width;
+	int height = renderer->framebuffer->height;
+	float snap_step_x = config->snap_grid_width > 0 ? (float)width / (float)config->snap_grid_width : 1.0f;
+	float snap_step_y = config->snap_grid_height > 0 ? (float)height / (float)config->snap_grid_height : 1.0f;
+
+	if (projected->clip.w <= config->near_plane) {
+		projected->x = 0.0f;
+		projected->y = 0.0f;
+		projected->inv_w = 0.0f;
+		return;
+	}
+
+	projected->inv_w = 1.0f / projected->clip.w;
+	float ndc_x = projected->clip.x * projected->inv_w;
+	float ndc_y = projected->clip.y * projected->inv_w;
+	float screen_x = (ndc_x * 0.5f + 0.5f) * (float)width;
+	float screen_y = (0.5f - ndc_y * 0.5f) * (float)height;
+	projected->x = floorf(screen_x / snap_step_x + 0.5f) * snap_step_x;
+	projected->y = floorf(screen_y / snap_step_y + 0.5f) * snap_step_y;
+}
+
+static projected_vertex_t renderer_lerp_vertex(const projected_vertex_t* a, const projected_vertex_t* b, float t) {
+	projected_vertex_t out;
+
+	out.clip = (vec4_t){
+		a->clip.x + (b->clip.x - a->clip.x) * t,
+		a->clip.y + (b->clip.y - a->clip.y) * t,
+		a->clip.z + (b->clip.z - a->clip.z) * t,
+		a->clip.w + (b->clip.w - a->clip.w) * t
+	};
+	out.x = 0.0f;
+	out.y = 0.0f;
+	out.inv_w = 0.0f;
+	out.u = a->u + (b->u - a->u) * t;
+	out.v = a->v + (b->v - a->v) * t;
+	out.r = a->r + (b->r - a->r) * t;
+	out.g = a->g + (b->g - a->g) * t;
+	out.b = a->b + (b->b - a->b) * t;
+	out.fog = a->fog + (b->fog - a->fog) * t;
+
+	return out;
+}
+
+static void renderer_emit_triangle(renderer_t* renderer, int* triangle_count, const projected_vertex_t* v0, const projected_vertex_t* v1, const projected_vertex_t* v2, const vec3_t* world_a, const vec3_t* world_b, const vec3_t* world_c, const material_t* material) {
+	const render_config_t* config = renderer->config;
+	projected_vertex_t out0 = *v0;
+	projected_vertex_t out1 = *v1;
+	projected_vertex_t out2 = *v2;
+
+	float area = edge2(out0.x, out0.y, out1.x, out1.y, out2.x, out2.y);
+	if (fabsf(area) < 0.0001f) { return; }
+	if (config->cull_backfaces && area > 0.0f) {
+		renderer->culled_triangles++;
+		return;
+	}
+
+	vec3_t edge_a = vec3_sub(*world_b, *world_a);
+	vec3_t edge_b = vec3_sub(*world_c, *world_a);
+	vec3_t normal = vec3_normalize(vec3_cross(edge_a, edge_b));
+	vec3_t light = vec3_normalize((vec3_t){ config->light_direction[0], config->light_direction[1], config->light_direction[2] });
+	float facing = vec3_dot(normal, light);
+	if (facing < 0.0f) { facing = 0.0f; }
+	float intensity = 0.35f + 0.65f * facing;
+	float intensity_r = intensity * config->light_color[0];
+	float intensity_g = intensity * config->light_color[1];
+	float intensity_b = intensity * config->light_color[2];
+
+	if (material->shade_mode == NB_SHADE_FLAT) {
+		out1.r = out0.r;
+		out1.g = out0.g;
+		out1.b = out0.b;
+		out2.r = out0.r;
+		out2.g = out0.g;
+		out2.b = out0.b;
+	}
+
+	out0.r *= intensity_r;
+	out0.g *= intensity_g;
+	out0.b *= intensity_b;
+	out1.r *= intensity_r;
+	out1.g *= intensity_g;
+	out1.b *= intensity_b;
+	out2.r *= intensity_r;
+	out2.g *= intensity_g;
+	out2.b *= intensity_b;
+
+	projected_triangle_t* target = &renderer->triangles[*triangle_count];
+	target->v[0] = out0;
+	target->v[1] = out1;
+	target->v[2] = out2;
+	target->depth = (out0.clip.w + out1.clip.w + out2.clip.w) / 3.0f;
+	(*triangle_count)++;
+}
+
 static void rasterize_triangle(renderer_t* renderer, const projected_triangle_t* triangle, const texture_t* texture, nb_blend_mode_t blend_mode) {
 	const render_config_t* config = renderer->config;
 	framebuffer_t* framebuffer = renderer->framebuffer;
@@ -220,17 +316,10 @@ static void renderer_draw_command(renderer_t* renderer, const draw_command_t* co
 	const mesh_t* mesh = command->mesh;
 	const material_t* material = command->material;
 	if (!mesh || !mesh->vertices || !mesh->triangles || !material) { return; }
-	if (!renderer_reserve(renderer, mesh->vertex_count, mesh->triangle_count)) { return; }
+	if (!renderer_reserve(renderer, mesh->vertex_count, mesh->triangle_count * 2)) { return; }
 
 	const render_config_t* config = renderer->config;
-	int width = renderer->framebuffer->width;
-	int height = renderer->framebuffer->height;
-	float snap_step_x = config->snap_grid_width > 0 ? (float)width / (float)config->snap_grid_width : 1.0f;
-	float snap_step_y = config->snap_grid_height > 0 ? (float)height / (float)config->snap_grid_height : 1.0f;
-
 	mat4_t local_model = command->model;
-
-	vec3_t light = vec3_normalize((vec3_t){ config->light_direction[0], config->light_direction[1], config->light_direction[2] });
 
 	for (int i = 0; i < mesh->vertex_count; i++) {
 		const vertex_t* vertex = &mesh->vertices[i];
@@ -263,17 +352,7 @@ static void renderer_draw_command(renderer_t* renderer, const draw_command_t* co
 
 		renderer->world[i] = (vec3_t){ world4.x, world4.y, world4.z };
 
-		if (clip.w <= config->near_plane) { continue; }
-
-		projected->inv_w = 1.0f / clip.w;
-
-		float ndc_x = clip.x * projected->inv_w;
-		float ndc_y = clip.y * projected->inv_w;
-		float screen_x = (ndc_x * 0.5f + 0.5f) * (float)width;
-		float screen_y = (0.5f - ndc_y * 0.5f) * (float)height;
-
-		projected->x = floorf(screen_x / snap_step_x + 0.5f) * snap_step_x;
-		projected->y = floorf(screen_y / snap_step_y + 0.5f) * snap_step_y;
+		renderer_project_vertex(renderer, projected);
 	}
 
 	int triangle_count = 0;
@@ -284,64 +363,55 @@ static void renderer_draw_command(renderer_t* renderer, const draw_command_t* co
 		if (source->a < 0 || source->b < 0 || source->c < 0) { continue; }
 		if (source->a >= mesh->vertex_count || source->b >= mesh->vertex_count || source->c >= mesh->vertex_count) { continue; }
 
-		const projected_vertex_t* base_a = &renderer->projected[source->a];
-		const projected_vertex_t* base_b = &renderer->projected[source->b];
-		const projected_vertex_t* base_c = &renderer->projected[source->c];
+		const projected_vertex_t* base[3] = { &renderer->projected[source->a], &renderer->projected[source->b], &renderer->projected[source->c] };
+		const vec3_t* world[3] = { &renderer->world[source->a], &renderer->world[source->b], &renderer->world[source->c] };
+		int inside[3];
+		int inside_count = 0;
 
-		if (config->reject_near_triangles) {
-			if (base_a->clip.w <= config->near_plane || base_b->clip.w <= config->near_plane || base_c->clip.w <= config->near_plane) {
-				renderer->near_culled_triangles++;
-				renderer->culled_triangles++;
-				continue;
-			}
+		for (int k = 0; k < 3; k++) {
+			inside[k] = base[k]->clip.w > config->near_plane;
+			if (inside[k]) { inside_count++; }
 		}
 
-		projected_vertex_t v0 = *base_a;
-		projected_vertex_t v1 = *base_b;
-		projected_vertex_t v2 = *base_c;
-
-		float area = edge2(v0.x, v0.y, v1.x, v1.y, v2.x, v2.y);
-		if (fabsf(area) < 0.0001f) { continue; }
-		if (config->cull_backfaces && area > 0.0f) {
+		if (config->reject_near_triangles && inside_count < 3) {
+			renderer->near_culled_triangles++;
 			renderer->culled_triangles++;
 			continue;
 		}
 
-		vec3_t edge_a = vec3_sub(renderer->world[source->b], renderer->world[source->a]);
-		vec3_t edge_b = vec3_sub(renderer->world[source->c], renderer->world[source->a]);
-		vec3_t normal = vec3_normalize(vec3_cross(edge_a, edge_b));
-		float facing = vec3_dot(normal, light);
-		if (facing < 0.0f) { facing = 0.0f; }
-		float intensity = 0.35f + 0.65f * facing;
-		float intensity_r = intensity * config->light_color[0];
-		float intensity_g = intensity * config->light_color[1];
-		float intensity_b = intensity * config->light_color[2];
-
-		if (material->shade_mode == NB_SHADE_FLAT) {
-			v1.r = v0.r;
-			v1.g = v0.g;
-			v1.b = v0.b;
-			v2.r = v0.r;
-			v2.g = v0.g;
-			v2.b = v0.b;
+		if (inside_count == 0) {
+			renderer->near_culled_triangles++;
+			renderer->culled_triangles++;
+			continue;
 		}
 
-		v0.r *= intensity_r;
-		v0.g *= intensity_g;
-		v0.b *= intensity_b;
-		v1.r *= intensity_r;
-		v1.g *= intensity_g;
-		v1.b *= intensity_b;
-		v2.r *= intensity_r;
-		v2.g *= intensity_g;
-		v2.b *= intensity_b;
+		if (inside_count == 3) {
+			renderer_emit_triangle(renderer, &triangle_count, base[0], base[1], base[2], world[0], world[1], world[2], material);
+			continue;
+		}
 
-		projected_triangle_t* target = &renderer->triangles[triangle_count];
-		target->v[0] = v0;
-		target->v[1] = v1;
-		target->v[2] = v2;
-		target->depth = (v0.clip.w + v1.clip.w + v2.clip.w) / 3.0f;
-		triangle_count++;
+		projected_vertex_t polygon[4];
+		int polygon_count = 0;
+
+		for (int k = 0; k < 3; k++) {
+			int next = (k + 1) % 3;
+
+			if (inside[k] != inside[next]) {
+				float t = (config->near_plane - base[k]->clip.w) / (base[next]->clip.w - base[k]->clip.w);
+				projected_vertex_t clipped = renderer_lerp_vertex(base[k], base[next], t);
+				clipped.clip.w = nextafterf(config->near_plane, INFINITY);
+				renderer_project_vertex(renderer, &clipped);
+				polygon[polygon_count++] = clipped;
+			}
+
+			if (inside[next]) {
+				polygon[polygon_count++] = *base[next];
+			}
+		}
+
+		for (int k = 1; k + 1 < polygon_count; k++) {
+			renderer_emit_triangle(renderer, &triangle_count, &polygon[0], &polygon[k], &polygon[k + 1], world[0], world[1], world[2], material);
+		}
 	}
 
 	renderer->drawn_triangles += triangle_count;

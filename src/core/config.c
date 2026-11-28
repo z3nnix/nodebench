@@ -581,7 +581,7 @@ void render_config_init(render_config_t* config) {
 	config->dither_enabled = 1;
 	config->dither_matrix = bayer_4x4;
 	config->cull_backfaces = 1;
-	config->reject_near_triangles = 1;
+	config->reject_near_triangles = 0;
 	config->subdivide_large_triangles = 0;
 	config->subdivide_area_threshold = 4096.0f;
 	config->blend_mode = NB_BLEND_NONE;
@@ -607,6 +607,11 @@ void render_config_init(render_config_t* config) {
 	snprintf(config->project_name, sizeof(config->project_name), "%s", "Nodebench Project");
 	snprintf(config->mode, sizeof(config->mode), "%s", "game");
 	config->key_binding_count = 0;
+	config_add_binding(config, "forward", "W");
+	config_add_binding(config, "backward", "S");
+	config_add_binding(config, "left", "A");
+	config_add_binding(config, "right", "D");
+	config_add_binding(config, "jump", "Space");
 }
 
 static int config_load_stream(render_config_t* config, FILE* file, const char* label) {
@@ -803,7 +808,7 @@ void config_print_usage(const char* program) {
 	fprintf(stdout, "  hud_enabled=0|1 hud_debug_enabled=0|1 editor_enabled=0|1 max_frames=0\n");
 	fprintf(stdout, "  mode=launcher|game|editor|export project_name=name project_root=path scene|scene_path=path\n");
 	fprintf(stdout, "  export_dir=path log_level=debug|info|warn|error log_file=path\n");
-	fprintf(stdout, "hotkeys: 1 affine, 2 dither, 3 fog, 4 cull, 5 near-clip\n");
+	fprintf(stdout, "hotkeys: 1 affine, 2 dither, 3 fog, 4 cull, 5 reject-near\n");
 	fprintf(stdout, "  p pause, f1 debug, f2 wireframe, f3 xray, f4 overlay, h hud\n");
 	fprintf(stdout, "  tab camera mode\n");
 	fprintf(stdout, "  wasd/qe move, arrows look, right mouse look, r reset, esc quit\n");

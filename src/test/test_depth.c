@@ -99,6 +99,53 @@ static int test_renderer_depth(framebuffer_t* framebuffer) {
 	return is_red(center);
 }
 
+static int test_near_clip(framebuffer_t* framebuffer, render_config_t* config) {
+	vertex_t vertices[3];
+	vertices[0] = (vertex_t){ (vec3_t){ 0.0f, 0.0f, 4.95f }, 0.0f, 0.0f, rgb555_pack(255, 0, 0) };
+	vertices[1] = (vertex_t){ (vec3_t){ -0.1f, -0.1f, 4.0f }, 0.0f, 0.0f, rgb555_pack(255, 0, 0) };
+	vertices[2] = (vertex_t){ (vec3_t){ 0.1f, -0.1f, 4.0f }, 1.0f, 0.0f, rgb555_pack(255, 0, 0) };
+	triangle_t triangles[1] = { { 0, 1, 2 } };
+
+	mesh_t mesh;
+	mesh_init(&mesh, vertices, 3, triangles, 1);
+
+	material_t material;
+	material_init(&material, 0, NB_BLEND_NONE, NB_SHADE_GOURAUD, 1, (vec3_t){ 1.0f, 1.0f, 1.0f });
+
+	renderer_t renderer;
+	if (!renderer_init(&renderer, framebuffer)) { return 0; }
+
+	draw_list_t list;
+	draw_list_init(&list);
+
+	mat4_t projection;
+	mat4_t view;
+	mat4_t model;
+	mat4_perspective(&projection, 60.0f * 3.14159265f / 180.0f, (float)framebuffer->width / (float)framebuffer->height, 0.1f, 100.0f);
+	mat4_look_at(&view, (vec3_t){ 0.0f, 0.0f, 5.0f }, (vec3_t){ 0.0f, 0.0f, 0.0f }, (vec3_t){ 0.0f, 1.0f, 0.0f });
+	mat4_identity(&model);
+
+	draw_list_set_camera(&list, &view, &projection);
+	draw_list_push(&list, &mesh, NULL, &material, &model);
+	framebuffer_clear(framebuffer, rgb555_pack(0, 0, 0));
+	renderer_submit(&renderer, &list);
+	renderer_flush(&renderer);
+	uint16_t visible = framebuffer->color[17 * framebuffer->width + 16];
+	uint16_t stray = framebuffer->color[10 * framebuffer->width + 8];
+
+	config->reject_near_triangles = 1;
+	framebuffer_clear(framebuffer, rgb555_pack(0, 0, 0));
+	renderer_submit(&renderer, &list);
+	renderer_flush(&renderer);
+	uint16_t rejected = framebuffer->color[17 * framebuffer->width + 16];
+
+	config->reject_near_triangles = 0;
+	draw_list_free(&list);
+	renderer_shutdown(&renderer);
+
+	return visible != 0 && stray == 0 && rejected == 0;
+}
+
 int main(void) {
 	render_config_t config;
 	render_config_init(&config);
@@ -120,6 +167,7 @@ int main(void) {
 
 	int ok = test_framebuffer_depth(&framebuffer);
 	ok = ok && test_renderer_depth(&framebuffer);
+	ok = ok && test_near_clip(&framebuffer, &config);
 
 	framebuffer_shutdown(&framebuffer);
 

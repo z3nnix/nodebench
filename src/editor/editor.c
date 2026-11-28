@@ -5843,6 +5843,7 @@ static void editor_open_project_now(editor_t* editor, engine_t* engine, const ch
 		editor_set_status(editor, "open project failed: project.ini read error");
 		return;
 	}
+	input_init(&engine->input, &engine->config);
 	engine->config.editor_enabled = 1;
 	snprintf(engine->config.mode, sizeof(engine->config.mode), "editor");
 	snprintf(engine->config.project_root, sizeof(engine->config.project_root), "%.*s", (int)sizeof(engine->config.project_root) - 1, abs);
