@@ -1014,6 +1014,30 @@ static void wren_vm_scene_dir(const wren_vm_t* state, char* out, size_t size) {
 	out[slash - scene_path] = '\0';
 }
 
+static void wren_vm_parent_dir(const char* path, char* out, size_t size) {
+	const char* slash;
+
+	if (!out || size == 0) {
+		return;
+	}
+
+	out[0] = '\0';
+	if (!path || !*path) {
+		return;
+	}
+
+	slash = strrchr(path, '/');
+	if (!slash) {
+		return;
+	}
+
+	if ((size_t)(slash - path) >= size) {
+		return;
+	}
+
+	memcpy(out, path, (size_t)(slash - path));
+	out[slash - path] = '\0';
+}
 static WrenLoadModuleResult wren_vm_load_module(WrenVM* vm, const char* name) {
 	WrenLoadModuleResult result;
 	wren_vm_t* state = wren_vm_from_wren(vm);
@@ -1036,13 +1060,55 @@ static WrenLoadModuleResult wren_vm_load_module(WrenVM* vm, const char* name) {
 			snprintf(path, sizeof(path), "%s.wren", name);
 			source = wren_vm_read_source(state, path);
 		}
-	}
 
-	else {
+		if (!source) {
+			char scene_dir[256];
+			wren_vm_scene_dir(state, scene_dir, sizeof(scene_dir));
+			snprintf(path, sizeof(path), "%s/%s", scene_dir, name);
+			source = wren_vm_read_source(state, path);
+		}
+
+		if (!source) {
+			char scene_dir[256];
+			wren_vm_scene_dir(state, scene_dir, sizeof(scene_dir));
+			snprintf(path, sizeof(path), "%s/%s.wren", scene_dir, name);
+			source = wren_vm_read_source(state, path);
+		}
+
+		if (!source) {
+			char scene_dir[256];
+			char project_dir[256];
+			wren_vm_scene_dir(state, scene_dir, sizeof(scene_dir));
+			wren_vm_parent_dir(scene_dir, project_dir, sizeof(project_dir));
+			if (project_dir[0]) {
+				snprintf(path, sizeof(path), "%s/%s", project_dir, name);
+				source = wren_vm_read_source(state, path);
+			}
+
+			if (!source && project_dir[0]) {
+				snprintf(path, sizeof(path), "%s/%s.wren", project_dir, name);
+				source = wren_vm_read_source(state, path);
+			}
+		}
+	} else {
 		char scene_dir[256];
 		wren_vm_scene_dir(state, scene_dir, sizeof(scene_dir));
 		snprintf(path, sizeof(path), "%s/%s.wren", scene_dir, name);
 		source = wren_vm_read_source(state, path);
+
+		if (!source) {
+			snprintf(path, sizeof(path), "%s/scripts/%s.wren", scene_dir, name);
+			source = wren_vm_read_source(state, path);
+		}
+
+		if (!source) {
+			char project_dir[256];
+			wren_vm_parent_dir(scene_dir, project_dir, sizeof(project_dir));
+			if (project_dir[0]) {
+				snprintf(path, sizeof(path), "%s/scripts/%s.wren", project_dir, name);
+				source = wren_vm_read_source(state, path);
+			}
+		}
 
 		if (!source) {
 			snprintf(path, sizeof(path), "assets/%s.wren", name);
