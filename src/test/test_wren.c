@@ -113,6 +113,28 @@ static const char* wren_world_source =
 	"  on_collision(other) { null }\n"
 	"}\n";
 
+static const char* wren_events_source =
+	"import \"nodebench\" for Node3D, Events\n"
+	"class TestEvents is Node3D {\n"
+	"  construct new(id) {\n"
+	"    super(id)\n"
+	"    _count = 0\n"
+	"  }\n"
+	"  init() {\n"
+	"    Events.on(\"ping\", Fn.new { |v| _count = _count + v })\n"
+	"  }\n"
+	"  on_input(action) {\n"
+	"    if (action == \"ping\") {\n"
+	"      Events.emit(\"ping\", 1)\n"
+	"    }\n"
+	"  }\n"
+	"  update(dt) {\n"
+	"    if (_count > 0) {\n"
+	"      rotation.x = _count\n"
+	"    }\n"
+	"  }\n"
+	"}\n";
+
 int input_was_pressed(const input_state_t* state, const char* action) {
 	(void)state;
 	(void)action;
@@ -174,7 +196,8 @@ int main(void) {
 	entity_id_t camera_id = wren_test_create_node(&scene, "TestCamera", root);
 	entity_id_t no_callbacks_id = wren_test_create_node(&scene, "NoCallbacks", root);
 	entity_id_t world_id = wren_test_create_node(&scene, "TestWorld", root);
-	if (root == NB_ENTITY_INVALID || id == NB_ENTITY_INVALID || child == NB_ENTITY_INVALID || other == NB_ENTITY_INVALID || camera_id == NB_ENTITY_INVALID || no_callbacks_id == NB_ENTITY_INVALID || world_id == NB_ENTITY_INVALID) {
+	entity_id_t events_id = wren_test_create_node(&scene, "TestEvents", root);
+	if (root == NB_ENTITY_INVALID || id == NB_ENTITY_INVALID || child == NB_ENTITY_INVALID || other == NB_ENTITY_INVALID || camera_id == NB_ENTITY_INVALID || no_callbacks_id == NB_ENTITY_INVALID || world_id == NB_ENTITY_INVALID || events_id == NB_ENTITY_INVALID) {
 		return 1;
 	}
 
@@ -228,10 +251,15 @@ int main(void) {
 		return 1;
 	}
 
+	if (!wren_vm_attach(&engine.script_vm, events_id, "test_events", wren_events_source)) {
+		return 1;
+	}
+
 	wren_vm_init_instances(&engine.script_vm);
 	node_t* node = scene_get_node(&scene, id);
 	node_t* world_node = scene_get_node(&scene, world_id);
-	if (!node || !world_node || !other_node) {
+	node_t* events_node = scene_get_node(&scene, events_id);
+	if (!node || !world_node || !other_node || !events_node) {
 		return 1;
 	}
 
@@ -267,6 +295,12 @@ int main(void) {
 
 	wren_vm_update(&engine.script_vm, 0.25f);
 	if (!wren_test_close(node->transform.rotation.y, 4.0f)) {
+		return 1;
+	}
+
+	wren_vm_on_input(&engine.script_vm, "ping");
+	wren_vm_update(&engine.script_vm, 0.0f);
+	if (!wren_test_close(events_node->transform.rotation.x, 1.0f)) {
 		return 1;
 	}
 

@@ -222,6 +222,43 @@ static const char* wren_builtin_source =
 	"  foreign static set_fog_enabled(value)\n"
 	"  foreign static time()\n"
 	"}\n"
+	"class Events {\n"
+	"  static handlers { __handlers = __handlers || {} }\n"
+	"  static on(name, fn) {\n"
+	"    var list = handlers[name]\n"
+	"    if (list == null) {\n"
+	"      list = []\n"
+	"      handlers[name] = list\n"
+	"    }\n"
+	"    list.add(fn)\n"
+	"  }\n"
+	"  static off(name, fn) {\n"
+	"    var list = handlers[name]\n"
+	"    if (list == null) {\n"
+	"      return\n"
+	"    }\n"
+	"    var i = 0\n"
+	"    while (i < list.count) {\n"
+	"      if (list[i] == fn) {\n"
+	"        list.removeAt(i)\n"
+	"      } else {\n"
+	"        i = i + 1\n"
+	"      }\n"
+	"    }\n"
+	"  }\n"
+	"  static emit(name, data) {\n"
+	"    var list = handlers[name]\n"
+	"    if (list == null) {\n"
+	"      return\n"
+	"    }\n"
+	"    for (fn in list) {\n"
+	"      fn.call(data)\n"
+	"    }\n"
+	"  }\n"
+	"  static clear() {\n"
+	"    __handlers = {}\n"
+	"  }\n"
+	"}\n"
 	"class Physics {\n"
 	"  foreign static move(id, dx, dy, dz, radius)\n"
 	"  foreign static impulse(id, x, y, z)\n"
@@ -1375,12 +1412,15 @@ int wren_vm_init(wren_vm_t* vm, struct engine_t* engine) {
 	wrenEnsureSlots(vm->vm, 1);
 	wrenGetVariable(vm->vm, NB_WREN_MODULE, "Node3D", 0);
 	vm->node3d_class = wrenGetSlotHandle(vm->vm, 0);
+	wrenGetVariable(vm->vm, NB_WREN_MODULE, "Events", 0);
+	vm->events_class = wrenGetSlotHandle(vm->vm, 0);
 	vm->construct_instance = wrenMakeCallHandle(vm->vm, "new(_)");
 	vm->call_init = wrenMakeCallHandle(vm->vm, "init()");
 	vm->call_update = wrenMakeCallHandle(vm->vm, "update(_)");
 	vm->call_on_input = wrenMakeCallHandle(vm->vm, "on_input(_)");
 	vm->call_on_collision = wrenMakeCallHandle(vm->vm, "on_collision(_)");
-	if (!vm->node3d_class || !vm->construct_instance || !vm->call_init || !vm->call_update || !vm->call_on_input || !vm->call_on_collision) {
+	vm->call_clear = wrenMakeCallHandle(vm->vm, "clear()");
+	if (!vm->node3d_class || !vm->events_class || !vm->construct_instance || !vm->call_init || !vm->call_update || !vm->call_on_input || !vm->call_on_collision || !vm->call_clear) {
 		wren_vm_shutdown(vm);
 
 		return 0;
@@ -1407,6 +1447,10 @@ void wren_vm_shutdown(wren_vm_t* vm) {
 		wrenReleaseHandle(vm->vm, vm->node3d_class);
 	}
 
+	if (vm->events_class) {
+		wrenReleaseHandle(vm->vm, vm->events_class);
+	}
+
 	if (vm->construct_instance) {
 		wrenReleaseHandle(vm->vm, vm->construct_instance);
 	}
@@ -1425,6 +1469,10 @@ void wren_vm_shutdown(wren_vm_t* vm) {
 
 	if (vm->call_on_collision) {
 		wrenReleaseHandle(vm->vm, vm->call_on_collision);
+	}
+
+	if (vm->call_clear) {
+		wrenReleaseHandle(vm->vm, vm->call_clear);
 	}
 
 	wrenFreeVM(vm->vm);
@@ -1497,11 +1545,22 @@ int wren_vm_attach(wren_vm_t* vm, entity_id_t id, const char* module, const char
 	return 1;
 }
 
+void wren_vm_clear_events(wren_vm_t* vm) {
+	if (!vm || !vm->ready || !vm->events_class || !vm->call_clear) {
+		return;
+	}
+
+	wrenEnsureSlots(vm->vm, 1);
+	wrenSetSlotHandle(vm->vm, 0, vm->events_class);
+	wren_vm_check_result(vm, wrenCall(vm->vm, vm->call_clear), "events.clear");
+}
+
 void wren_vm_init_instances(wren_vm_t* vm) {
 	if (!vm || !vm->ready) {
 		return;
 	}
 
+	wren_vm_clear_events(vm);
 	for (int i = 0; i < vm->instance_count; i++) {
 		wrenEnsureSlots(vm->vm, 1);
 		wrenSetSlotHandle(vm->vm, 0, vm->instances[i]);

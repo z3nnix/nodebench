@@ -217,7 +217,6 @@ static void demo_scene_reset(engine_t* engine, void* context) {
 
 	scene_update_world_transforms(scene);
 	scene_rebuild_cache(scene);
-	wren_vm_init_instances(&engine->script_vm);
 	demo_configure_light(engine, scene);
 }
 

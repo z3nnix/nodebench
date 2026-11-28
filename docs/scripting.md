@@ -48,7 +48,7 @@ All callbacks are optional. `Node3D` defines each callback as an empty method.
 Import the builtin classes from `nodebench`:
 
 ```wren
-import "nodebench" for Node3D, Vector3, Camera, Input, Log, Audio, World, Physics
+import "nodebench" for Node3D, Vector3, Camera, Input, Log, Audio, World, Physics, Events
 ```
 
 ### Node3D
@@ -156,18 +156,29 @@ Log methods are static.
 | `Log.warn(message)` | none | Write a warning. |
 | `Log.error(message)` | none | Write an error. |
 
+### Events
+
+Events is a minimal in-process script bus.
+
+| Method | Result | Effect |
+| --- | --- | --- |
+| `Events.on(name, fn)` | none | Register handler for `name`. |
+| `Events.off(name, fn)` | none | Remove matching handler. |
+| `Events.emit(name, data)` | none | Call handlers with `data`. |
+| `Events.clear()` | none | Clear all handlers. Engine also clears handlers during script init. |
+
 ## Imports
 
 `import "nodebench"` loads the builtin module. The engine resolves other module names in this order:
 
 - A name with `/` or `.` is read as given from the asset database. If that read fails, the engine appends `.wren` and reads again. A `res://` prefix is accepted.
-- A name without `/` or `.` is read as `scene_dir/<name>.wren`, then `assets/<name>.wren`, then `<name>.wren`.
+- A name without `/` or `.` is read as `scene_dir/<name>.wren`, `scene_dir/scripts/<name>.wren`, `project_dir/scripts/<name>.wren`, `assets/<name>.wren`, then `<name>.wren`.
 
-`scene_dir` is the directory part of the configured scene path. It is `assets` when the scene path has no directory part. Imports do not resolve relative to the importing script.
+`scene_dir` is the directory part of the configured scene path. `project_dir` is its parent directory. Path-like imports also try `scene_dir/<name>` and `project_dir/<name>`. Imports do not resolve relative to the importing script.
 
 ## Constraints
 
 - The engine stores one script per node.
-- The engine has no signal bus. A script finds another node with `find_node`, `find_child`, or `other` in `on_collision`.
+- `Events` is a minimal process-local bus, not a full signal/object connection system.
 - The engine reads Wren files when it loads a scene. It has no script hot reload.
 - The engine has no scene groups, tags, or custom script properties.
