@@ -10,6 +10,7 @@
 #include "editor/editor.h"
 #include "editor/launcher.h"
 #include "physics/collision.h"
+#include "physics/physics.h"
 #include "render/framebuffer.h"
 #include "render/renderer.h"
 #include "resource/resource.h"
@@ -55,6 +56,7 @@ typedef struct engine_t {
 	wren_vm_t script_vm;
 	audio_system_t audio;
 	collision_state_t collisions;
+	nb_physics_world_t* physics;
 	engine_scene_t scene;
 	scene_t* scene_graph;
 	scene_t owned_scene;

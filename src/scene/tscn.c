@@ -59,11 +59,36 @@ static nb_resource_kind_t tscn_kind_from_type(const char* type) {
 	return NB_RESOURCE_KIND_NONE;
 }
 
+static body_kind_t tscn_body_kind_from_type(const char* type) {
+	if (!type || !*type) {
+		return NB_BODY_STATIC;
+	}
+
+	if (strcmp(type, "RigidBody3D") == 0) {
+		return NB_BODY_RIGID;
+	}
+
+	if (strcmp(type, "CharacterBody3D") == 0) {
+		return NB_BODY_CHARACTER;
+	}
+
+	return NB_BODY_STATIC;
+}
+
+static int tscn_type_is_body(const char* type) {
+	return type && (strcmp(type, "StaticBody3D") == 0 || strcmp(type, "RigidBody3D") == 0 || strcmp(type, "CharacterBody3D") == 0);
+}
+
 static void tscn_init_node(tscn_node_t* node) {
 	memset(node, 0, sizeof(*node));
 	node->collider.shape = NB_COLLIDER_AABB;
 	node->collider.extents = (vec3_t){ 0.5f, 0.5f, 0.5f };
 	node->collider.radius = 0.5f;
+	node->collider.height = 1.0f;
+	node->collider.mesh = NB_RESOURCE_INVALID_ID;
+	node->body.mass = 1.0f;
+	node->body.friction = 0.5f;
+	node->body.restitution = 0.0f;
 	node->transform.scale = (vec3_t){ 1.0f, 1.0f, 1.0f };
 	node->camera.fov = 60.0f;
 	node->camera.near_plane = 0.1f;
@@ -235,7 +260,7 @@ static int tscn_parse_transform(const char* value, transform_t* transform) {
 
 	if (cos_x > 0.0001f) {
 		transform->rotation.y = atan2f(numbers[6] / scale_z, numbers[8] / scale_z);
-		transform->rotation.z = atan2f(numbers[1] / scale_x, numbers[4] / scale_x);
+		transform->rotation.z = atan2f(numbers[1] / scale_x, numbers[5] / scale_y);
 	}
 
 	else {
@@ -567,6 +592,10 @@ static nb_result_t tscn_parse_stream(FILE* stream, engine_t* engine, tscn_file_t
 				tscn_header_value(text, "name", node->name, sizeof(node->name));
 				tscn_header_value(text, "type", node->type, sizeof(node->type));
 				tscn_header_value(text, "parent", node->parent, sizeof(node->parent));
+				if (tscn_type_is_body(node->type)) {
+					node->has_body = 1;
+					node->body.kind = tscn_body_kind_from_type(node->type);
+				}
 				file->node_count++;
 				section_node = 1;
 			}
@@ -629,6 +658,14 @@ static nb_result_t tscn_parse_stream(FILE* stream, engine_t* engine, tscn_file_t
 				node->collider.shape = NB_COLLIDER_AABB;
 			}
 
+			else if (strcmp(shape, "capsule") == 0) {
+				node->collider.shape = NB_COLLIDER_CAPSULE;
+			}
+
+			else if (strcmp(shape, "mesh") == 0) {
+				node->collider.shape = NB_COLLIDER_MESH;
+			}
+
 			node->has_collider = 1;
 		}
 
@@ -641,6 +678,32 @@ static nb_result_t tscn_parse_stream(FILE* stream, engine_t* engine, tscn_file_t
 		else if (strcmp(key, "collider_radius") == 0) {
 			node->collider.radius = strtof(value, NULL);
 			node->has_collider = node->collider.radius > 0.0f;
+		}
+
+		else if (strcmp(key, "collider_height") == 0) {
+			node->collider.height = strtof(value, NULL);
+			node->has_collider = 1;
+		}
+
+		else if (strcmp(key, "collider_mesh") == 0) {
+			node->has_collider_mesh_ref = 1;
+			tscn_parse_reference(value, node->collider_mesh_ref, sizeof(node->collider_mesh_ref));
+			node->has_collider = 1;
+		}
+
+		else if (strcmp(key, "mass") == 0) {
+			node->body.mass = strtof(value, NULL);
+			node->has_body = 1;
+		}
+
+		else if (strcmp(key, "friction") == 0) {
+			node->body.friction = strtof(value, NULL);
+			node->has_body = 1;
+		}
+
+		else if (strcmp(key, "restitution") == 0) {
+			node->body.restitution = strtof(value, NULL);
+			node->has_body = 1;
 		}
 
 		else if (strcmp(key, "fov") == 0) {
@@ -728,6 +791,11 @@ static int tscn_resolve_ref(tscn_file_t* file, const char* id, nb_resource_ref_t
 static nb_result_t tscn_file_resolve_refs(tscn_file_t* file, engine_t* engine) {
 	for (int i = 0; i < file->node_count; i++) {
 		tscn_node_t* node = &file->nodes[i];
+
+		if (node->has_collider_mesh_ref && !tscn_resolve_ref(file, node->collider_mesh_ref, &node->collider_mesh, NB_RESOURCE_KIND_MESH)) {
+			engine_log(engine, "tscn collider mesh ref failed at node=%s ref=%s", node->name, node->collider_mesh_ref);
+			return NB_RESULT_ERROR_RESOURCE;
+		}
 
 		if (node->has_mesh_ref && !tscn_resolve_ref(file, node->mesh_ref, &node->mesh, NB_RESOURCE_KIND_MESH)) {
 			engine_log(engine, "tscn mesh ref failed at node=%s ref=%s", node->name, node->mesh_ref);
@@ -1018,9 +1086,28 @@ static nb_result_t tscn_build_scene(const tscn_file_t* file, engine_t* engine, s
 			}
 		}
 
-		if (node->has_collider && !scene_add_collider(scene, id, node->collider)) {
+		collider_t collider = node->collider;
+		if (node->has_collider_mesh_ref && node->collider_mesh.kind == NB_RESOURCE_KIND_MESH) {
+			collider.mesh = node->collider_mesh.handle;
+		}
+
+		if (node->has_collider && !scene_add_collider(scene, id, collider)) {
 			engine_log(engine, "tscn collider failed at node=%s", node->name);
 			return NB_RESULT_ERROR_SCENE;
+		}
+
+		if (node->has_body) {
+			if (!scene_add_body(scene, id, node->body)) {
+				engine_log(engine, "tscn body failed at node=%s", node->name);
+				return NB_RESULT_ERROR_SCENE;
+			}
+
+			if (node->has_transform && !scene_add_transform(scene, id, node->transform)) {
+				engine_log(engine, "tscn body transform failed at node=%s", node->name);
+				return NB_RESULT_ERROR_SCENE;
+			}
+
+			continue;
 		}
 
 		if (node->tint_enabled) {
@@ -1106,7 +1193,7 @@ static nb_result_t tscn_build_scene(const tscn_file_t* file, engine_t* engine, s
 		continue;
 	}
 
-		if (node->has_transform && strcmp(node->type, "Node3D") == 0 && !scene_add_transform(scene, id, node->transform)) {
+		if (node->has_transform && (strcmp(node->type, "Node3D") == 0 || strcmp(node->type, "CollisionShape3D") == 0) && !scene_add_transform(scene, id, node->transform)) {
 			engine_log(engine, "tscn transform failed at node=%s", node->name);
 			return NB_RESULT_ERROR_SCENE;
 		}

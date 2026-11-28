@@ -34,8 +34,11 @@ typedef struct {
 	camera_t camera;
 	light_t light;
 	collider_t collider;
+	body_t body;
 	int has_transform;
 	int has_collider;
+	int has_body;
+	int has_collider_mesh_ref;
 	int has_mesh_ref;
 	int has_material_ref;
 	int has_script_ref;
@@ -44,10 +47,12 @@ typedef struct {
 	int tint_enabled;
 	vec3_t tint;
 	char mesh_ref[64];
+	char collider_mesh_ref[64];
 	char material_ref[64];
 	char script_ref[64];
 	char scene_ref[64];
 	nb_resource_ref_t mesh;
+	nb_resource_ref_t collider_mesh;
 	nb_resource_ref_t material;
 	nb_resource_ref_t script;
 	nb_resource_ref_t scene;

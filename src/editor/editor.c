@@ -3595,6 +3595,7 @@ typedef enum {
 static editor_node_icon_t editor_node_icon_kind(const node_t* node) {
 	if (!node) { return NB_EDITOR_NODE_ICON_NODE; }
 	if (node->components & NB_NODE_COMPONENT_SCENE_INSTANCE) { return NB_EDITOR_NODE_ICON_SCENE; }
+	if (node->components & NB_NODE_COMPONENT_BODY) { return NB_EDITOR_NODE_ICON_COLLIDER; }
 	if (node->components & NB_NODE_COMPONENT_CAMERA) { return NB_EDITOR_NODE_ICON_CAMERA; }
 	if (node->components & NB_NODE_COMPONENT_LIGHT) { return NB_EDITOR_NODE_ICON_LIGHT; }
 	if (node->components & NB_NODE_COMPONENT_MESH_RENDERER) { return NB_EDITOR_NODE_ICON_MESH; }
@@ -4025,6 +4026,7 @@ static void editor_create_scene_instance(editor_t* editor, engine_t* engine, con
 			target->camera = source->camera;
 			target->light = source->light;
 			target->collider = source->collider;
+			target->body = source->body;
 			target->script = source->script;
 			snprintf(target->script_module, sizeof(target->script_module), "%s", source->script_module);
 			target->scene_instance = source->scene_instance;
@@ -4040,6 +4042,7 @@ static void editor_create_scene_instance(editor_t* editor, engine_t* engine, con
 			if ((target->components & NB_NODE_COMPONENT_CAMERA) && !scene_add_camera(engine->scene_graph, child_id, target->camera)) { break; }
 			if ((target->components & NB_NODE_COMPONENT_LIGHT) && !scene_add_light(engine->scene_graph, child_id, target->light)) { break; }
 			if ((target->components & NB_NODE_COMPONENT_COLLIDER) && !scene_add_collider(engine->scene_graph, child_id, target->collider)) { break; }
+			if ((target->components & NB_NODE_COMPONENT_BODY) && !scene_add_body(engine->scene_graph, child_id, target->body)) { break; }
 			if ((target->components & NB_NODE_COMPONENT_SCRIPT) && !scene_add_script(engine->scene_graph, child_id, target->script, target->script_module)) { break; }
 		}
 
@@ -4096,6 +4099,31 @@ static void editor_create_node(editor_t* editor, engine_t* engine, unsigned int 
 		light.direction = (vec3_t){ 0.4f, -1.0f, 0.3f };
 		light.intensity = 0.8f;
 		scene_add_light(engine->scene_graph, id, light);
+	}
+	else if (strcmp(type, "StaticBody3D") == 0 || strcmp(type, "RigidBody3D") == 0 || strcmp(type, "CharacterBody3D") == 0) {
+		body_t body;
+		memset(&body, 0, sizeof(body));
+		body.kind = strcmp(type, "RigidBody3D") == 0 ? NB_BODY_RIGID : strcmp(type, "CharacterBody3D") == 0 ? NB_BODY_CHARACTER : NB_BODY_STATIC;
+		body.mass = 1.0f;
+		body.friction = 0.5f;
+		scene_add_body(engine->scene_graph, id, body);
+
+		collider_t collider;
+		memset(&collider, 0, sizeof(collider));
+		collider.shape = NB_COLLIDER_AABB;
+		collider.extents = (vec3_t){ 0.5f, 0.5f, 0.5f };
+		collider.height = 1.0f;
+		collider.mesh = NB_RESOURCE_INVALID_ID;
+		scene_add_collider(engine->scene_graph, id, collider);
+	}
+	else if (strcmp(type, "CollisionShape3D") == 0) {
+		collider_t collider;
+		memset(&collider, 0, sizeof(collider));
+		collider.shape = NB_COLLIDER_AABB;
+		collider.extents = (vec3_t){ 0.5f, 0.5f, 0.5f };
+		collider.height = 1.0f;
+		collider.mesh = NB_RESOURCE_INVALID_ID;
+		scene_add_collider(engine->scene_graph, id, collider);
 	}
 	editor->selected_entity = id;
 	editor_inspector_show_node(editor);
@@ -4359,6 +4387,7 @@ static editor_node_icon_t editor_create_icon_kind(const char* type) {
 	if (strcmp(type, "Camera3D") == 0) { return NB_EDITOR_NODE_ICON_CAMERA; }
 	if (strcmp(type, "MeshInstance3D") == 0) { return NB_EDITOR_NODE_ICON_MESH; }
 	if (strcmp(type, "DirectionalLight3D") == 0) { return NB_EDITOR_NODE_ICON_LIGHT; }
+	if (strcmp(type, "StaticBody3D") == 0 || strcmp(type, "RigidBody3D") == 0 || strcmp(type, "CharacterBody3D") == 0 || strcmp(type, "CollisionShape3D") == 0) { return NB_EDITOR_NODE_ICON_COLLIDER; }
 	return NB_EDITOR_NODE_ICON_NODE;
 }
 
@@ -4366,7 +4395,7 @@ static void editor_draw_create_popup(editor_t* editor, engine_t* engine, int win
 	if (!editor || !engine || !editor->create.open || !editor->nk_ctx) { return; }
 	struct nk_context* ctx = (struct nk_context*)editor->nk_ctx;
 	int w = 384;
-	int h = 308;
+	int h = 420;
 	if (w > win_w - 20) { w = win_w - 20; }
 	if (h > win_h - 20) { h = win_h - 20; }
 	if (w < 200) { w = 200; }
@@ -4382,13 +4411,13 @@ static void editor_draw_create_popup(editor_t* editor, engine_t* engine, int win
 			return;
 		}
 		static const char* const types[NB_EDITOR_CREATE_MAX] = {
-			"Node3D", "MeshInstance3D", "Camera3D", "DirectionalLight3D"
+			"Node3D", "MeshInstance3D", "Camera3D", "DirectionalLight3D", "StaticBody3D", "RigidBody3D", "CharacterBody3D", "CollisionShape3D"
 		};
 		static const char* const labels[NB_EDITOR_CREATE_MAX] = {
-			"Node3D", "MeshInstance3D", "Camera3D", "Directional Light3D"
+			"Node3D", "MeshInstance3D", "Camera3D", "Directional Light3D", "Static Body3D", "Rigid Body3D", "Character Body3D", "Collision Shape3D"
 		};
 		static const char* const groups[NB_EDITOR_CREATE_MAX] = {
-			"Node", "Rendering", "Rendering", "Lighting"
+			"Node", "Rendering", "Rendering", "Lighting", "Physics", "Physics", "Physics", "Physics"
 		};
 		nk_layout_row_dynamic(ctx, 20, 1);
 		nk_label(ctx, "Add node", NK_TEXT_LEFT);
@@ -5445,14 +5474,27 @@ static void editor_draw_inspector(editor_t* editor, engine_t* engine, int win_w,
 		if (node->components & NB_NODE_COMPONENT_COLLIDER) {
 			collider_t before_collider = node->collider;
 			nk_label(ctx, "Collider", NK_TEXT_LEFT);
-			nk_labelf(ctx, NK_TEXT_LEFT, "shape: %s", node->collider.shape == NB_COLLIDER_SPHERE ? "sphere" : "aabb");
-			if (node->collider.shape == NB_COLLIDER_SPHERE) {
+			const char* shape = "aabb";
+			if (node->collider.shape == NB_COLLIDER_SPHERE) { shape = "sphere"; }
+			if (node->collider.shape == NB_COLLIDER_CAPSULE) { shape = "capsule"; }
+			if (node->collider.shape == NB_COLLIDER_MESH) { shape = "mesh"; }
+			nk_labelf(ctx, NK_TEXT_LEFT, "shape: %s", shape);
+			if (node->collider.shape == NB_COLLIDER_SPHERE || node->collider.shape == NB_COLLIDER_CAPSULE) {
 				nk_property_float(ctx, "Radius", 0.001f, &node->collider.radius, 1000.0f, 0.01f, 0.01f);
 			}
-			else {
+
+			if (node->collider.shape == NB_COLLIDER_CAPSULE) {
+				nk_property_float(ctx, "Height", 0.001f, &node->collider.height, 1000.0f, 0.01f, 0.01f);
+			}
+
+			if (node->collider.shape == NB_COLLIDER_AABB) {
 				nk_property_float(ctx, "Ext X", 0.001f, &node->collider.extents.x, 1000.0f, 0.01f, 0.01f);
 				nk_property_float(ctx, "Ext Y", 0.001f, &node->collider.extents.y, 1000.0f, 0.01f, 0.01f);
 				nk_property_float(ctx, "Ext Z", 0.001f, &node->collider.extents.z, 1000.0f, 0.01f, 0.01f);
+			}
+
+			if (node->collider.shape == NB_COLLIDER_MESH) {
+				nk_labelf(ctx, NK_TEXT_LEFT, "mesh: %s", editor_resource_display(engine, NB_RESOURCE_KIND_MESH, node->collider.mesh));
 			}
 			if (memcmp(&before_collider, &node->collider, sizeof(collider_t)) != 0) {
 				if (!editor->inspector_editing && !editor->has_pre_edit) {
@@ -5461,6 +5503,27 @@ static void editor_draw_inspector(editor_t* editor, engine_t* engine, int win_w,
 					editor_inspector_capture_pre_edit(editor, engine);
 					node->collider = after_collider;
 				}
+				engine->scene_doc.dirty = 1;
+			}
+		}
+
+		if (node->components & NB_NODE_COMPONENT_BODY) {
+			body_t before_body = node->body;
+			nk_label(ctx, "Body", NK_TEXT_LEFT);
+			nk_labelf(ctx, NK_TEXT_LEFT, "kind: %s", node->body.kind == NB_BODY_RIGID ? "rigid" : node->body.kind == NB_BODY_CHARACTER ? "character" : "static");
+			if (node->body.kind == NB_BODY_RIGID) {
+				nk_property_float(ctx, "Mass", 0.001f, &node->body.mass, 10000.0f, 0.1f, 0.1f);
+			}
+			nk_property_float(ctx, "Friction", 0.0f, &node->body.friction, 10.0f, 0.01f, 0.01f);
+			nk_property_float(ctx, "Restitution", 0.0f, &node->body.restitution, 10.0f, 0.01f, 0.01f);
+			if (memcmp(&before_body, &node->body, sizeof(body_t)) != 0) {
+				if (!editor->inspector_editing && !editor->has_pre_edit) {
+					body_t after_body = node->body;
+					node->body = before_body;
+					editor_inspector_capture_pre_edit(editor, engine);
+					node->body = after_body;
+				}
+				scene_touch_body(engine->scene_graph);
 				engine->scene_doc.dirty = 1;
 			}
 		}

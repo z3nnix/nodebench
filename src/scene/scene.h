@@ -19,6 +19,7 @@
 #define NB_NODE_COMPONENT_AUDIO 0x00000040u
 #define NB_NODE_COMPONENT_SCENE_INSTANCE 0x00000080u
 #define NB_NODE_COMPONENT_INSTANCE_CHILD 0x00000100u
+#define NB_NODE_COMPONENT_BODY 0x00000200u
 
 typedef uint32_t entity_id_t;
 
@@ -53,14 +54,32 @@ typedef struct {
 typedef enum {
 	NB_COLLIDER_AABB = 0,
 	NB_COLLIDER_SPHERE = 1,
-	NB_COLLIDER_SHAPE_COUNT = 2
+	NB_COLLIDER_CAPSULE = 2,
+	NB_COLLIDER_MESH = 3,
+	NB_COLLIDER_SHAPE_COUNT = 4
 } collider_shape_t;
 
 typedef struct {
 	collider_shape_t shape;
 	vec3_t extents;
 	float radius;
+	float height;
+	mesh_id mesh;
 } collider_t;
+
+typedef enum {
+	NB_BODY_STATIC = 0,
+	NB_BODY_RIGID = 1,
+	NB_BODY_CHARACTER = 2,
+	NB_BODY_KIND_COUNT = 3
+} body_kind_t;
+
+typedef struct {
+	body_kind_t kind;
+	float mass;
+	float friction;
+	float restitution;
+} body_t;
 
 typedef struct {
 	entity_id_t id;
@@ -74,6 +93,7 @@ typedef struct {
 	camera_t camera;
 	light_t light;
 	collider_t collider;
+	body_t body;
 	script_id script;
 	void* script_instance;
 	char script_module[NB_NODE_NAME_CAPACITY];
@@ -128,6 +148,13 @@ typedef struct {
 	entity_id_t* collider_entities;
 	int collider_entity_capacity;
 	int collider_count;
+
+	body_t* bodies;
+	int body_capacity;
+	entity_id_t* body_entities;
+	int body_entity_capacity;
+	int body_count;
+	unsigned int body_revision;
 } scene_t;
 
 void scene_init(scene_t* scene);
@@ -152,6 +179,9 @@ int scene_add_mesh_renderer(scene_t* scene, entity_id_t id, mesh_renderer_t rend
 int scene_add_camera(scene_t* scene, entity_id_t id, camera_t camera);
 int scene_add_light(scene_t* scene, entity_id_t id, light_t light);
 int scene_add_collider(scene_t* scene, entity_id_t id, collider_t collider);
+int scene_add_body(scene_t* scene, entity_id_t id, body_t body);
+void scene_touch_body(scene_t* scene);
+void scene_set_world_transform(scene_t* scene, entity_id_t id, vec3_t position, vec3_t rotation);
 int scene_add_script(scene_t* scene, entity_id_t id, script_id script, const char* module);
 int scene_remove_entity(scene_t* scene, entity_id_t id);
 int scene_duplicate_entity(scene_t* scene, entity_id_t id);
@@ -163,5 +193,6 @@ camera_t* scene_get_camera(scene_t* scene, entity_id_t id);
 camera_t* scene_get_active_camera(scene_t* scene);
 light_t* scene_get_light(scene_t* scene, entity_id_t id);
 collider_t* scene_get_collider(scene_t* scene, entity_id_t id);
+body_t* scene_get_body(scene_t* scene, entity_id_t id);
 
 #endif

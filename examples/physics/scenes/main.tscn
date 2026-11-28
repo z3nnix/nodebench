@@ -1,0 +1,212 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Mesh" path="res://primitive/cube" id="mesh_cube"]
+[ext_resource type="Mesh" path="res://primitive/sphere" id="mesh_sphere"]
+[ext_resource type="NBPS1Material" path="res://primitive/default.tres" id="mat_default"]
+[ext_resource type="WrenScript" path="res://scripts/demo.wren" uuid="0de498f6-c70d-4179-8bbe-4681a824f346" id="script_demo"]
+[ext_resource type="WrenScript" path="res://scripts/player.wren" uuid="6590036a-fd37-4b69-9163-f58ad5d46fcc" id="script_player"]
+
+[node name="Root" type="Node3D" parent="."]
+script = ExtResource("script_demo")
+
+[node name="Camera" type="Camera3D" parent="Root"]
+transform = Transform3D(-0.983948, -0.050620, 0.171123, 0.178453, -0.279108, 0.943532, 0.000000, 0.469873, 0.138994, 3.860000, 6.500000, 12.230000)
+fov = 30.000000
+near = 0.050000
+far = 100.000000
+target = Vector3(0.000000, 1.200000, 0.000000)
+up = Vector3(0.000000, 1.000000, 0.000000)
+
+[node name="Sun" type="DirectionalLight3D" parent="Root"]
+direction = Vector3(0.487950, 0.780720, 0.390360)
+intensity = 1.000000
+
+[node name="Ground" type="StaticBody3D" parent="Root"]
+transform = Transform3D(1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, -0.500000, 0.000000)
+collider_shape = "aabb"
+collider_extents = Vector3(5.000000, 0.500000, 4.000000)
+mass = 1.000000
+friction = 0.900000
+restitution = 0.050000
+
+[node name="GroundMesh" type="MeshInstance3D" parent="Ground"]
+transform = Transform3D(10.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 8.000000, 0.000000, 0.000000, 0.000000)
+mesh = ExtResource("mesh_cube")
+material = ExtResource("mat_default")
+tint_enabled = true
+tint = Vector3(0.380000, 0.520000, 0.680000)
+
+[node name="WallLeft" type="StaticBody3D" parent="Root"]
+transform = Transform3D(1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000, -5.000000, 1.000000, 0.000000)
+collider_shape = "aabb"
+collider_extents = Vector3(0.250000, 1.000000, 4.000000)
+mass = 1.000000
+friction = 0.700000
+restitution = 0.100000
+
+[node name="WallLeftMesh" type="MeshInstance3D" parent="WallLeft"]
+transform = Transform3D(0.500000, 0.000000, 0.000000, 0.000000, 2.000000, 0.000000, 0.000000, 0.000000, 8.000000, 0.000000, 0.000000, 0.000000)
+mesh = ExtResource("mesh_cube")
+material = ExtResource("mat_default")
+tint_enabled = true
+tint = Vector3(0.300000, 0.360000, 0.480000)
+
+[node name="WallRight" type="StaticBody3D" parent="Root"]
+transform = Transform3D(1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 5.000000, 1.000000, 0.000000)
+collider_shape = "aabb"
+collider_extents = Vector3(0.250000, 1.000000, 4.000000)
+mass = 1.000000
+friction = 0.700000
+restitution = 0.100000
+
+[node name="WallRightMesh" type="MeshInstance3D" parent="WallRight"]
+transform = Transform3D(0.500000, 0.000000, 0.000000, 0.000000, 2.000000, 0.000000, 0.000000, 0.000000, 8.000000, 0.000000, 0.000000, 0.000000)
+mesh = ExtResource("mesh_cube")
+material = ExtResource("mat_default")
+tint_enabled = true
+tint = Vector3(0.300000, 0.360000, 0.480000)
+
+[node name="WallBack" type="StaticBody3D" parent="Root"]
+transform = Transform3D(1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 1.000000, -4.000000)
+collider_shape = "aabb"
+collider_extents = Vector3(5.000000, 1.000000, 0.250000)
+mass = 1.000000
+friction = 0.700000
+restitution = 0.100000
+
+[node name="WallBackMesh" type="MeshInstance3D" parent="WallBack"]
+transform = Transform3D(10.000000, 0.000000, 0.000000, 0.000000, 2.000000, 0.000000, 0.000000, 0.000000, 0.500000, 0.000000, 0.110000, 0.000000)
+mesh = ExtResource("mesh_cube")
+material = ExtResource("mat_default")
+tint_enabled = true
+tint = Vector3(0.300000, 0.360000, 0.480000)
+
+[node name="RampLeft" type="StaticBody3D" parent="Root"]
+transform = Transform3D(-1.000000, -0.000000, 0.000000, 0.000000, -0.961055, 0.276356, 0.000000, 0.276356, 0.961055, -2.600000, 0.750000, 2.200000)
+collider_shape = "aabb"
+collider_extents = Vector3(1.800000, 0.200000, 1.200000)
+mass = 1.000000
+friction = 0.800000
+restitution = 0.050000
+
+[node name="RampLeftMesh" type="MeshInstance3D" parent="RampLeft"]
+transform = Transform3D(3.600000, 0.000000, 0.000000, 0.000000, 0.400000, 0.000000, 0.000000, 0.000000, 2.400000, 0.000000, 0.000000, 0.000000)
+mesh = ExtResource("mesh_cube")
+material = ExtResource("mat_default")
+tint_enabled = true
+tint = Vector3(0.620000, 0.480000, 0.300000)
+
+[node name="RampRight" type="StaticBody3D" parent="Root"]
+transform = Transform3D(1.000000, 0.000000, 0.000000, 0.000000, 0.961055, 0.276356, 0.000000, -0.276356, 0.961055, 2.700000, 0.800000, 2.000000)
+collider_shape = "aabb"
+collider_extents = Vector3(1.800000, 0.200000, 1.200000)
+mass = 1.000000
+friction = 0.800000
+restitution = 0.050000
+
+[node name="RampRightMesh" type="MeshInstance3D" parent="RampRight"]
+transform = Transform3D(3.600000, 0.000000, 0.000000, 0.000000, 0.400000, 0.000000, 0.000000, 0.000000, 2.400000, 0.000000, 0.000000, 0.000000)
+mesh = ExtResource("mesh_cube")
+material = ExtResource("mat_default")
+tint_enabled = true
+tint = Vector3(0.620000, 0.480000, 0.300000)
+
+[node name="BallA" type="RigidBody3D" parent="Root"]
+transform = Transform3D(1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000, -2.600000, 4.000000, 2.200000)
+collider_shape = "sphere"
+collider_radius = 0.500000
+mass = 1.000000
+friction = 0.400000
+restitution = 0.650000
+
+[node name="BallAMesh" type="MeshInstance3D" parent="BallA"]
+transform = Transform3D(1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000)
+mesh = ExtResource("mesh_sphere")
+material = ExtResource("mat_default")
+tint_enabled = true
+tint = Vector3(1.000000, 0.350000, 0.300000)
+
+[node name="BallB" type="RigidBody3D" parent="Root"]
+transform = Transform3D(1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 5.200000, 0.000000)
+collider_shape = "sphere"
+collider_radius = 0.500000
+mass = 1.000000
+friction = 0.400000
+restitution = 0.650000
+
+[node name="BallBMesh" type="MeshInstance3D" parent="BallB"]
+transform = Transform3D(1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000)
+mesh = ExtResource("mesh_sphere")
+material = ExtResource("mat_default")
+tint_enabled = true
+tint = Vector3(0.950000, 0.800000, 0.250000)
+
+[node name="BallC" type="RigidBody3D" parent="Root"]
+transform = Transform3D(1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 2.700000, 4.600000, 2.000000)
+collider_shape = "sphere"
+collider_radius = 0.600000
+mass = 1.400000
+friction = 0.400000
+restitution = 0.550000
+
+[node name="BallCMesh" type="MeshInstance3D" parent="BallC"]
+transform = Transform3D(1.200000, 0.000000, 0.000000, 0.000000, 1.200000, 0.000000, 0.000000, 0.000000, 1.200000, 0.000000, 0.000000, 0.000000)
+mesh = ExtResource("mesh_sphere")
+material = ExtResource("mat_default")
+tint_enabled = true
+tint = Vector3(0.300000, 0.900000, 0.550000)
+
+[node name="CrateA" type="RigidBody3D" parent="Root"]
+transform = Transform3D(1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000, -1.200000, 3.600000, -1.800000)
+collider_shape = "aabb"
+collider_extents = Vector3(0.500000, 0.500000, 0.500000)
+mass = 1.200000
+friction = 0.600000
+restitution = 0.150000
+
+[node name="CrateAMesh" type="MeshInstance3D" parent="CrateA"]
+transform = Transform3D(1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000)
+mesh = ExtResource("mesh_cube")
+material = ExtResource("mat_default")
+tint_enabled = true
+tint = Vector3(0.900000, 0.550000, 0.350000)
+
+[node name="CrateB" type="RigidBody3D" parent="Root"]
+transform = Transform3D(1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 1.200000, 4.400000, -1.800000)
+collider_shape = "aabb"
+collider_extents = Vector3(0.500000, 0.500000, 0.500000)
+mass = 1.200000
+friction = 0.600000
+restitution = 0.150000
+
+[node name="CrateBMesh" type="MeshInstance3D" parent="CrateB"]
+transform = Transform3D(1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000)
+mesh = ExtResource("mesh_cube")
+material = ExtResource("mat_default")
+tint_enabled = true
+tint = Vector3(0.750000, 0.400000, 0.850000)
+
+[node name="Player" type="CharacterBody3D" parent="Root"]
+transform = Transform3D(1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 1.000000, 2.800000)
+collider_shape = "capsule"
+collider_radius = 0.350000
+collider_height = 1.000000
+mass = 1.000000
+friction = 0.200000
+restitution = 0.000000
+script = ExtResource("script_player")
+
+[node name="PlayerMesh" type="MeshInstance3D" parent="Player"]
+transform = Transform3D(0.700000, 0.000000, 0.000000, 0.000000, 1.400000, 0.000000, 0.000000, 0.000000, 0.700000, 0.000000, 0.000000, 0.000000)
+mesh = ExtResource("mesh_sphere")
+material = ExtResource("mat_default")
+tint_enabled = true
+tint = Vector3(0.250000, 0.900000, 1.000000)
+
+[node name="RayMarker" type="MeshInstance3D" parent="Root"]
+transform = Transform3D(0.220000, 0.000000, 0.000000, 0.000000, 0.220000, 0.000000, 0.000000, 0.000000, 0.220000, 1.500000, 0.100000, 0.000000)
+mesh = ExtResource("mesh_cube")
+material = ExtResource("mat_default")
+tint_enabled = true
+tint = Vector3(1.000000, 0.950000, 0.200000)
+

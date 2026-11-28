@@ -53,6 +53,40 @@ static void scene_node_local_matrix(const node_t* node, mat4_t* out) {
 	mat4_multiply(out, out, &scale);
 }
 
+static void scene_inverse_parent(const mat4_t* m, mat4_t* out) {
+	mat4_identity(out);
+	if (!m || !out) {
+		return;
+	}
+
+	float scale[3];
+	for (int col = 0; col < 3; col++) {
+		float sum = 0.0f;
+		for (int row = 0; row < 3; row++) {
+			float value = m->m[col * 4 + row];
+			sum += value * value;
+		}
+		scale[col] = sqrtf(sum);
+		if (scale[col] < 0.000001f) {
+			scale[col] = 1.0f;
+		}
+	}
+
+	for (int row = 0; row < 3; row++) {
+		for (int col = 0; col < 3; col++) {
+			out->m[col * 4 + row] = m->m[row * 4 + col] / (scale[row] * scale[col]);
+		}
+	}
+
+	for (int row = 0; row < 3; row++) {
+		float sum = 0.0f;
+		for (int col = 0; col < 3; col++) {
+			sum += out->m[col * 4 + row] * m->m[12 + col];
+		}
+		out->m[12 + row] = -sum;
+	}
+}
+
 static void scene_detach_parent(scene_t* scene, node_t* node) {
 	node_t* parent = scene_get_node_internal(scene, node->parent);
 	if (!parent) {
@@ -127,6 +161,14 @@ static int scene_grow(scene_t* scene, int needed) {
 	if (!data) { return 0; }
 	scene->collider_entities = data;
 
+	data = nb_array_grow(scene->bodies, &scene->body_capacity, needed, sizeof(*scene->bodies));
+	if (!data) { return 0; }
+	scene->bodies = data;
+
+	data = nb_array_grow(scene->body_entities, &scene->body_entity_capacity, needed, sizeof(*scene->body_entities));
+	if (!data) { return 0; }
+	scene->body_entities = data;
+
 	return 1;
 }
 
@@ -155,6 +197,8 @@ void scene_shutdown(scene_t* scene) {
 	nb_array_free(scene->light_entities);
 	nb_array_free(scene->colliders);
 	nb_array_free(scene->collider_entities);
+	nb_array_free(scene->bodies);
+	nb_array_free(scene->body_entities);
 
 	memset(scene, 0, sizeof(*scene));
 }
@@ -186,6 +230,8 @@ int scene_copy(scene_t* dst, const scene_t* src) {
 	dst->camera_count = src->camera_count;
 	dst->light_count = src->light_count;
 	dst->collider_count = src->collider_count;
+	dst->body_count = src->body_count;
+	dst->body_revision = src->body_revision;
 
 	if (src->transform_count > 0) {
 		memcpy(dst->transforms, src->transforms, (size_t)src->transform_count * sizeof(*dst->transforms));
@@ -210,6 +256,11 @@ int scene_copy(scene_t* dst, const scene_t* src) {
 	if (src->collider_count > 0) {
 		memcpy(dst->colliders, src->colliders, (size_t)src->collider_count * sizeof(*dst->colliders));
 		memcpy(dst->collider_entities, src->collider_entities, (size_t)src->collider_count * sizeof(*dst->collider_entities));
+	}
+
+	if (src->body_count > 0) {
+		memcpy(dst->bodies, src->bodies, (size_t)src->body_count * sizeof(*dst->bodies));
+		memcpy(dst->body_entities, src->body_entities, (size_t)src->body_count * sizeof(*dst->body_entities));
 	}
 
 	return 1;
@@ -478,6 +529,53 @@ int scene_set_node_tint(scene_t* scene, entity_id_t id, vec3_t tint) {
 	return 1;
 }
 
+void scene_set_world_transform(scene_t* scene, entity_id_t id, vec3_t position, vec3_t rotation) {
+	node_t* node = scene_get_node_internal(scene, id);
+	if (!node || !(node->components & NB_NODE_COMPONENT_TRANSFORM)) {
+		return;
+	}
+
+	mat4_t translation;
+	mat4_t rotate_y;
+	mat4_t rotate_x;
+	mat4_t rotate_z;
+	mat4_t scale;
+	mat4_t world;
+	mat4_t parent_inverse;
+	mat4_t local;
+
+	mat4_translate(&translation, position.x, position.y, position.z);
+	mat4_rotate_y(&rotate_y, rotation.y);
+	mat4_rotate_x(&rotate_x, rotation.x);
+	mat4_rotate_z(&rotate_z, rotation.z);
+	mat4_identity(&scale);
+	scale.m[0] = node->transform.scale.x;
+	scale.m[5] = node->transform.scale.y;
+	scale.m[10] = node->transform.scale.z;
+
+	mat4_multiply(&world, &translation, &rotate_y);
+	mat4_multiply(&world, &world, &rotate_x);
+	mat4_multiply(&world, &world, &rotate_z);
+	mat4_multiply(&world, &world, &scale);
+
+	mat4_identity(&parent_inverse);
+	node_t* parent = scene_get_node_internal(scene, node->parent);
+	if (parent) {
+		scene_inverse_parent(&parent->world_matrix, &parent_inverse);
+	}
+
+	mat4_multiply(&local, &parent_inverse, &world);
+	node->transform.position = (vec3_t){ local.m[12], local.m[13], local.m[14] };
+	node->transform.rotation = mat4_to_euler(&local);
+	node->transform.previous_rotation = node->transform.rotation;
+	node->world_matrix = world;
+	node->world_position = position;
+
+	if (node->components & NB_NODE_COMPONENT_CAMERA) {
+		node->camera.eye = position;
+	}
+}
+
 void scene_update_world_transforms(scene_t* scene) {
 	if (!scene || scene->node_count <= 0) {
 		return;
@@ -558,6 +656,7 @@ int scene_rebuild_cache(scene_t* scene) {
 	scene->camera_count = 0;
 	scene->light_count = 0;
 	scene->collider_count = 0;
+	scene->body_count = 0;
 
 	for (int i = 0; i < scene->node_count; i++) {
 		node_t* node = &scene->nodes[i];
@@ -595,6 +694,12 @@ int scene_rebuild_cache(scene_t* scene) {
 			scene->colliders[scene->collider_count] = node->collider;
 			scene->collider_entities[scene->collider_count] = node->id;
 			scene->collider_count++;
+		}
+
+		if ((node->components & NB_NODE_COMPONENT_BODY) && node->world_visible) {
+			scene->bodies[scene->body_count] = node->body;
+			scene->body_entities[scene->body_count] = node->id;
+			scene->body_count++;
 		}
 	}
 
@@ -673,10 +778,50 @@ int scene_add_collider(scene_t* scene, entity_id_t id, collider_t collider) {
 		return 0;
 	}
 
+	if (collider.shape == NB_COLLIDER_CAPSULE && (collider.radius <= 0.0f || collider.height <= 0.0f)) {
+		return 0;
+	}
+
+	if (collider.shape == NB_COLLIDER_MESH && collider.mesh == NB_RESOURCE_INVALID_ID) {
+		return 0;
+	}
+
 	node->collider = collider;
 	node->components |= NB_NODE_COMPONENT_COLLIDER;
 
 	return scene_rebuild_cache(scene) ? 1 : 0;
+}
+
+int scene_add_body(scene_t* scene, entity_id_t id, body_t body) {
+	node_t* node = scene_get_node_internal(scene, id);
+	if (!node || body.kind >= NB_BODY_KIND_COUNT) {
+		return 0;
+	}
+
+	if (body.mass <= 0.0f) {
+		body.mass = 1.0f;
+	}
+
+	if (body.friction < 0.0f) {
+		body.friction = 0.0f;
+	}
+
+	node->body = body;
+	node->components |= NB_NODE_COMPONENT_BODY;
+	if (!scene_rebuild_cache(scene)) {
+		return 0;
+	}
+
+	scene->body_revision++;
+	return 1;
+}
+
+void scene_touch_body(scene_t* scene) {
+	if (!scene) {
+		return;
+	}
+
+	scene->body_revision++;
 }
 
 int scene_add_script(scene_t* scene, entity_id_t id, script_id script, const char* module) {
@@ -703,6 +848,7 @@ int scene_remove_entity(scene_t* scene, entity_id_t id) {
 		if (!node) { return 1; }
 	}
 
+	int had_body = (node->components & NB_NODE_COMPONENT_BODY) != 0;
 	scene_detach_parent(scene, node);
 
 	int idx = -1;
@@ -731,6 +877,9 @@ int scene_remove_entity(scene_t* scene, entity_id_t id) {
 
 	if (scene->active_camera == id) { scene->active_camera = NB_ENTITY_INVALID; }
 	scene_rebuild_cache(scene);
+	if (had_body) {
+		scene->body_revision++;
+	}
 	return 1;
 }
 
@@ -764,6 +913,9 @@ int scene_duplicate_entity(scene_t* scene, entity_id_t id) {
 	}
 
 	scene_rebuild_cache(scene);
+	if (src->components & NB_NODE_COMPONENT_BODY) {
+		scene->body_revision++;
+	}
 	return 1;
 }
 
@@ -854,4 +1006,17 @@ collider_t* scene_get_collider(scene_t* scene, entity_id_t id) {
 	}
 
 	return &scene->colliders[index];
+}
+
+body_t* scene_get_body(scene_t* scene, entity_id_t id) {
+	if (!scene) {
+		return NULL;
+	}
+
+	int index = scene_find_component(scene->body_entities, scene->body_count, id);
+	if (index < 0) {
+		return NULL;
+	}
+
+	return &scene->bodies[index];
 }

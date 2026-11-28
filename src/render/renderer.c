@@ -94,21 +94,20 @@ static void rasterize_triangle(renderer_t* renderer, const projected_triangle_t*
 
 			if (w0 < 0.0f || w1 < 0.0f || w2 < 0.0f) { continue; }
 
+			float inverse_w = w0 * v0->inv_w + w1 * v1->inv_w + w2 * v2->inv_w;
+			if (inverse_w <= 0.000001f) { continue; }
+
 			float u_affine = w0 * v0->u + w1 * v1->u + w2 * v2->u;
 			float v_affine = w0 * v0->v + w1 * v1->v + w2 * v2->v;
 			float u = u_affine;
 			float v = v_affine;
 
 			if (strength < 1.0f) {
-				float inverse_w = w0 * v0->inv_w + w1 * v1->inv_w + w2 * v2->inv_w;
+				float u_perspective = (w0 * v0->u * v0->inv_w + w1 * v1->u * v1->inv_w + w2 * v2->u * v2->inv_w) / inverse_w;
+				float v_perspective = (w0 * v0->v * v0->inv_w + w1 * v1->v * v1->inv_w + w2 * v2->v * v2->inv_w) / inverse_w;
 
-				if (inverse_w > 0.000001f) {
-					float u_perspective = (w0 * v0->u * v0->inv_w + w1 * v1->u * v1->inv_w + w2 * v2->u * v2->inv_w) / inverse_w;
-					float v_perspective = (w0 * v0->v * v0->inv_w + w1 * v1->v * v1->inv_w + w2 * v2->v * v2->inv_w) / inverse_w;
-
-					u = u_perspective + (u_affine - u_perspective) * strength;
-					v = v_perspective + (v_affine - v_perspective) * strength;
-				}
+				u = u_perspective + (u_affine - u_perspective) * strength;
+				v = v_perspective + (v_affine - v_perspective) * strength;
 			}
 
 			float fog = clamp01(w0 * v0->fog + w1 * v1->fog + w2 * v2->fog);
@@ -140,7 +139,7 @@ static void rasterize_triangle(renderer_t* renderer, const projected_triangle_t*
 				b *= 0.35f;
 			}
 
-			framebuffer_write(framebuffer, x, y, r, g, b, blend_mode);
+			framebuffer_write_depth(framebuffer, x, y, r, g, b, blend_mode, 1.0f / inverse_w);
 		}
 	}
 }

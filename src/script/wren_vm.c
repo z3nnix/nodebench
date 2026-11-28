@@ -224,6 +224,10 @@ static const char* wren_builtin_source =
 	"}\n"
 	"class Physics {\n"
 	"  foreign static move(id, dx, dy, dz, radius)\n"
+	"  foreign static impulse(id, x, y, z)\n"
+	"  foreign static velocity(id, x, y, z)\n"
+	"  foreign static move_and_slide(id, x, y, z, dt)\n"
+	"  foreign static raycast(ox, oy, oz, dx, dy, dz, max)\n"
 	"}\n";
 
 static wren_vm_t* wren_vm_from_wren(WrenVM* vm) {
@@ -675,6 +679,100 @@ static void wren_vm_physics_move(WrenVM* vm) {
 	node->transform.position.y += resolved.y - node->world_position.y;
 	node->transform.position.z += resolved.z - node->world_position.z;
 	wrenSetSlotBool(vm, 0, true);
+}
+
+static void wren_vm_physics_impulse(WrenVM* vm) {
+	wren_vm_t* state = wren_vm_from_wren(vm);
+	if (!state || !state->engine || !state->engine->physics) {
+		wrenSetSlotBool(vm, 0, false);
+
+		return;
+	}
+
+	vec3_t impulse = {
+		(float)wrenGetSlotDouble(vm, 2),
+		(float)wrenGetSlotDouble(vm, 3),
+		(float)wrenGetSlotDouble(vm, 4)
+	};
+	entity_id_t id = (entity_id_t)wrenGetSlotDouble(vm, 1);
+	bool ok = nb_physics_body_apply_impulse(state->engine->physics, id, impulse);
+	wrenSetSlotBool(vm, 0, ok);
+}
+
+static void wren_vm_physics_velocity(WrenVM* vm) {
+	wren_vm_t* state = wren_vm_from_wren(vm);
+	if (!state || !state->engine || !state->engine->physics) {
+		wrenSetSlotBool(vm, 0, false);
+
+		return;
+	}
+
+	vec3_t velocity = {
+		(float)wrenGetSlotDouble(vm, 2),
+		(float)wrenGetSlotDouble(vm, 3),
+		(float)wrenGetSlotDouble(vm, 4)
+	};
+	entity_id_t id = (entity_id_t)wrenGetSlotDouble(vm, 1);
+	bool ok = nb_physics_body_set_velocity(state->engine->physics, id, velocity);
+	wrenSetSlotBool(vm, 0, ok);
+}
+
+static void wren_vm_physics_move_and_slide(WrenVM* vm) {
+	wren_vm_t* state = wren_vm_from_wren(vm);
+	if (!state || !state->engine || !state->engine->physics) {
+		wrenSetSlotBool(vm, 0, false);
+
+		return;
+	}
+
+	vec3_t velocity = {
+		(float)wrenGetSlotDouble(vm, 2),
+		(float)wrenGetSlotDouble(vm, 3),
+		(float)wrenGetSlotDouble(vm, 4)
+	};
+	float dt = (float)wrenGetSlotDouble(vm, 5);
+	entity_id_t id = (entity_id_t)wrenGetSlotDouble(vm, 1);
+	bool ok = nb_physics_character_move(state->engine->physics, id, velocity, dt);
+	wrenSetSlotBool(vm, 0, ok);
+}
+
+static void wren_vm_physics_raycast(WrenVM* vm) {
+	wren_vm_t* state = wren_vm_from_wren(vm);
+	if (!state || !state->engine || !state->engine->physics) {
+		wrenSetSlotNull(vm, 0);
+
+		return;
+	}
+
+	vec3_t origin = {
+		(float)wrenGetSlotDouble(vm, 1),
+		(float)wrenGetSlotDouble(vm, 2),
+		(float)wrenGetSlotDouble(vm, 3)
+	};
+	vec3_t direction = {
+		(float)wrenGetSlotDouble(vm, 4),
+		(float)wrenGetSlotDouble(vm, 5),
+		(float)wrenGetSlotDouble(vm, 6)
+	};
+	float max_distance = (float)wrenGetSlotDouble(vm, 7);
+	nb_physics_raycast_t hit;
+	if (!nb_physics_world_raycast(state->engine->physics, origin, direction, max_distance, &hit)) {
+		wrenSetSlotNull(vm, 0);
+
+		return;
+	}
+
+	wrenSetSlotNewList(vm, 0);
+	wrenSetSlotDouble(vm, 1, (double)hit.entity);
+	wrenInsertInList(vm, 0, 0, 1);
+	wrenSetSlotDouble(vm, 1, (double)hit.distance);
+	wrenInsertInList(vm, 0, 1, 1);
+	wrenSetSlotDouble(vm, 1, (double)hit.point.x);
+	wrenInsertInList(vm, 0, 2, 1);
+	wrenSetSlotDouble(vm, 1, (double)hit.point.y);
+	wrenInsertInList(vm, 0, 3, 1);
+	wrenSetSlotDouble(vm, 1, (double)hit.point.z);
+	wrenInsertInList(vm, 0, 4, 1);
 }
 
 static camera_t* wren_vm_camera_from_slot(WrenVM* vm) {
@@ -1145,8 +1243,26 @@ static WrenForeignMethodFn wren_vm_bind_method(WrenVM* vm, const char* module, c
 		}
 	}
 
-	if (strcmp(class_name, "Physics") == 0 && is_static && strcmp(signature, "move(_,_,_,_,_)") == 0) {
-		return wren_vm_physics_move;
+	if (strcmp(class_name, "Physics") == 0 && is_static) {
+		if (strcmp(signature, "move(_,_,_,_,_)") == 0) {
+			return wren_vm_physics_move;
+		}
+
+		if (strcmp(signature, "impulse(_,_,_,_)") == 0) {
+			return wren_vm_physics_impulse;
+		}
+
+		if (strcmp(signature, "velocity(_,_,_,_)") == 0) {
+			return wren_vm_physics_velocity;
+		}
+
+		if (strcmp(signature, "move_and_slide(_,_,_,_,_)") == 0) {
+			return wren_vm_physics_move_and_slide;
+		}
+
+		if (strcmp(signature, "raycast(_,_,_,_,_,_,_)") == 0) {
+			return wren_vm_physics_raycast;
+		}
 	}
 
 	return NULL;

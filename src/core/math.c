@@ -114,6 +114,37 @@ void mat4_rotate_z(mat4_t* out, float angle) {
 	out->m[5] = c;
 }
 
+vec3_t mat4_to_euler(const mat4_t* m) {
+	vec3_t result = { 0.0f, 0.0f, 0.0f };
+	if (!m) { return result; }
+
+	float scale_x = sqrtf(m->m[0] * m->m[0] + m->m[1] * m->m[1] + m->m[2] * m->m[2]);
+	float scale_y = sqrtf(m->m[4] * m->m[4] + m->m[5] * m->m[5] + m->m[6] * m->m[6]);
+	float scale_z = sqrtf(m->m[8] * m->m[8] + m->m[9] * m->m[9] + m->m[10] * m->m[10]);
+	if (scale_x < 0.000001f) { scale_x = 1.0f; }
+	if (scale_y < 0.000001f) { scale_y = 1.0f; }
+	if (scale_z < 0.000001f) { scale_z = 1.0f; }
+
+	float sin_x = -m->m[9] / scale_z;
+	if (sin_x > 1.0f) { sin_x = 1.0f; }
+	if (sin_x < -1.0f) { sin_x = -1.0f; }
+
+	float cos_x = sqrtf(1.0f - sin_x * sin_x);
+	result.x = asinf(sin_x);
+
+	if (cos_x > 0.0001f) {
+		result.y = atan2f(m->m[8] / scale_z, m->m[10] / scale_z);
+		result.z = atan2f(m->m[1] / scale_x, m->m[5] / scale_y);
+	}
+
+	else {
+		result.y = atan2f(-m->m[2] / scale_x, m->m[0] / scale_x);
+		result.z = 0.0f;
+	}
+
+	return result;
+}
+
 vec4_t mat4_transform(const mat4_t* m, vec4_t v) {
 	vec4_t result = { 0.0f, 0.0f, 0.0f, 0.0f };
 

@@ -21,12 +21,23 @@ int framebuffer_init(framebuffer_t* framebuffer, const render_config_t* config) 
 	framebuffer->width = config->width;
 	framebuffer->height = config->height;
 	framebuffer->color = NULL;
+	framebuffer->depth = NULL;
 	framebuffer->config = config;
 
 	if (framebuffer->width <= 0 || framebuffer->height <= 0) { return 0; }
 
-	framebuffer->color = (uint16_t*)calloc((size_t)framebuffer->width * (size_t)framebuffer->height, sizeof(uint16_t));
+	size_t pixel_count = (size_t)framebuffer->width * (size_t)framebuffer->height;
+	framebuffer->color = (uint16_t*)calloc(pixel_count, sizeof(uint16_t));
 	if (!framebuffer->color) { return 0; }
+
+	framebuffer->depth = (float*)malloc(pixel_count * sizeof(float));
+	if (!framebuffer->depth) {
+		free(framebuffer->color);
+		framebuffer->color = NULL;
+		return 0;
+	}
+
+	framebuffer_clear_depth(framebuffer);
 
 	return 1;
 }
@@ -35,7 +46,9 @@ void framebuffer_shutdown(framebuffer_t* framebuffer) {
 	if (!framebuffer) { return; }
 
 	free(framebuffer->color);
+	free(framebuffer->depth);
 	framebuffer->color = NULL;
+	framebuffer->depth = NULL;
 	framebuffer->config = NULL;
 	framebuffer->width = 0;
 	framebuffer->height = 0;
@@ -45,10 +58,13 @@ void framebuffer_clear(framebuffer_t* framebuffer, uint16_t color) {
 	if (!framebuffer || !framebuffer->color) { return; }
 
 	for (int i = 0; i < framebuffer->width * framebuffer->height; i++) { framebuffer->color[i] = color; }
+	framebuffer_clear_depth(framebuffer);
 }
 
 void framebuffer_clear_gradient(framebuffer_t* framebuffer, uint16_t top, uint16_t bottom) {
 	if (!framebuffer || !framebuffer->color) { return; }
+
+	framebuffer_clear_depth(framebuffer);
 
 	int top_r = 0;
 	int top_g = 0;
@@ -110,6 +126,28 @@ void framebuffer_write(framebuffer_t* framebuffer, int x, int y, float r, float 
 	}
 
 	framebuffer->color[y * framebuffer->width + x] = rgb555_pack((int)clamp_channel(sr + 4.0f), (int)clamp_channel(sg + 4.0f), (int)clamp_channel(sb + 4.0f));
+}
+
+void framebuffer_clear_depth(framebuffer_t* framebuffer) {
+	if (!framebuffer || !framebuffer->depth) { return; }
+
+	for (int i = 0; i < framebuffer->width * framebuffer->height; i++) { framebuffer->depth[i] = 1.0e30f; }
+}
+
+void framebuffer_write_depth(framebuffer_t* framebuffer, int x, int y, float r, float g, float b, nb_blend_mode_t blend, float depth) {
+	if (!framebuffer || !framebuffer->color || !framebuffer->depth) { return; }
+	if (x < 0 || x >= framebuffer->width || y < 0 || y >= framebuffer->height) { return; }
+
+	if (blend != NB_BLEND_NONE) {
+		framebuffer_write(framebuffer, x, y, r, g, b, blend);
+		return;
+	}
+
+	int index = y * framebuffer->width + x;
+	if (!(depth < framebuffer->depth[index])) { return; }
+
+	framebuffer_write(framebuffer, x, y, r, g, b, blend);
+	framebuffer->depth[index] = depth;
 }
 
 void framebuffer_draw_line(framebuffer_t* framebuffer, int x0, int y0, int x1, int y1, float r, float g, float b, nb_blend_mode_t blend) {

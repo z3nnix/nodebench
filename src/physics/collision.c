@@ -110,6 +110,10 @@ int collision_overlap(const collider_t* left, const node_t* left_node, const col
 		return 0;
 	}
 
+	if (left->shape >= NB_COLLIDER_CAPSULE || right->shape >= NB_COLLIDER_CAPSULE) {
+		return 0;
+	}
+
 	const vec3_t* left_center = &left_node->world_position;
 	const vec3_t* right_center = &right_node->world_position;
 
@@ -152,6 +156,9 @@ int collision_sphere_blocked(const scene_t* scene, entity_id_t self, vec3_t posi
 		}
 
 		const collider_t* collider = &scene->colliders[i];
+		if (collider->shape >= NB_COLLIDER_CAPSULE) {
+			continue;
+		}
 
 		if (collider->shape == NB_COLLIDER_AABB) {
 			vec3_t extents = collision_collider_extents(collider, node);
@@ -219,7 +226,7 @@ int collision_update(const scene_t* scene, collision_state_t* state, collision_e
 		entity_id_t left_id = scene->collider_entities[i];
 		const collider_t* left = &scene->colliders[i];
 		node_t* left_node = scene_get_node((scene_t*)scene, left_id);
-		if (!left_node) {
+		if (!left_node || left->shape >= NB_COLLIDER_CAPSULE) {
 			continue;
 		}
 
@@ -227,7 +234,7 @@ int collision_update(const scene_t* scene, collision_state_t* state, collision_e
 			entity_id_t right_id = scene->collider_entities[j];
 			const collider_t* right = &scene->colliders[j];
 			node_t* right_node = scene_get_node((scene_t*)scene, right_id);
-			if (!right_node) {
+			if (!right_node || right->shape >= NB_COLLIDER_CAPSULE) {
 				continue;
 			}
 

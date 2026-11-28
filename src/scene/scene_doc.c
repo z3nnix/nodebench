@@ -167,6 +167,13 @@ static const char* scene_doc_node_type(const node_t* node) {
 		return "Node3D";
 	}
 
+	if (node->components & NB_NODE_COMPONENT_BODY) {
+		if (node->body.kind == NB_BODY_RIGID) { return "RigidBody3D"; }
+		if (node->body.kind == NB_BODY_CHARACTER) { return "CharacterBody3D"; }
+
+		return "StaticBody3D";
+	}
+
 	if (node->components & NB_NODE_COMPONENT_CAMERA) {
 		return "Camera3D";
 	}
@@ -177,6 +184,10 @@ static const char* scene_doc_node_type(const node_t* node) {
 
 	if (node->components & NB_NODE_COMPONENT_LIGHT) {
 		return "DirectionalLight3D";
+	}
+
+	if (node->components & NB_NODE_COMPONENT_COLLIDER) {
+		return "CollisionShape3D";
 	}
 
 	return "Node3D";
@@ -249,6 +260,9 @@ static void scene_doc_prune_ext(scene_doc_t* doc, const scene_t* scene) {
 		if (node->components & NB_NODE_COMPONENT_MESH_RENDERER) {
 			scene_doc_mark_ext(doc, used, NB_RESOURCE_KIND_MESH, node->mesh_renderer.mesh);
 			scene_doc_mark_ext(doc, used, NB_RESOURCE_KIND_MATERIAL, node->mesh_renderer.material);
+		}
+		if (node->components & NB_NODE_COMPONENT_COLLIDER && node->collider.shape == NB_COLLIDER_MESH) {
+			scene_doc_mark_ext(doc, used, NB_RESOURCE_KIND_MESH, node->collider.mesh);
 		}
 		if (node->components & NB_NODE_COMPONENT_SCRIPT) {
 			scene_doc_mark_ext(doc, used, NB_RESOURCE_KIND_SCRIPT, node->script);
@@ -356,13 +370,37 @@ static void scene_doc_write(scene_doc_t* doc, FILE* file, scene_t* scene, engine
 		}
 
 		if (node->components & NB_NODE_COMPONENT_COLLIDER) {
-			fprintf(file, "collider_shape = \"%s\"\n", node->collider.shape == NB_COLLIDER_SPHERE ? "sphere" : "aabb");
-			if (node->collider.shape == NB_COLLIDER_SPHERE) {
+			const char* shape = "aabb";
+			if (node->collider.shape == NB_COLLIDER_SPHERE) { shape = "sphere"; }
+			if (node->collider.shape == NB_COLLIDER_CAPSULE) { shape = "capsule"; }
+			if (node->collider.shape == NB_COLLIDER_MESH) { shape = "mesh"; }
+			fprintf(file, "collider_shape = \"%s\"\n", shape);
+			if (node->collider.shape == NB_COLLIDER_SPHERE || node->collider.shape == NB_COLLIDER_CAPSULE) {
 				fprintf(file, "collider_radius = %.6f\n", node->collider.radius);
 			}
 
-			else {
+			if (node->collider.shape == NB_COLLIDER_CAPSULE) {
+				fprintf(file, "collider_height = %.6f\n", node->collider.height);
+			}
+
+			if (node->collider.shape == NB_COLLIDER_MESH) {
+				const scene_doc_ext_t* mesh_ext = scene_doc_find_ext(doc, NB_RESOURCE_KIND_MESH, node->collider.mesh);
+				if (mesh_ext) {
+					fprintf(file, "collider_mesh = ExtResource(\"%s\")\n", mesh_ext->id);
+				}
+			}
+
+			if (node->collider.shape == NB_COLLIDER_AABB) {
 				fprintf(file, "collider_extents = Vector3(%.6f, %.6f, %.6f)\n", node->collider.extents.x, node->collider.extents.y, node->collider.extents.z);
+			}
+		}
+
+		if (node->components & NB_NODE_COMPONENT_BODY) {
+			const body_t* body = scene_get_body(scene, node->id);
+			if (body) {
+				fprintf(file, "mass = %.6f\n", body->mass);
+				fprintf(file, "friction = %.6f\n", body->friction);
+				fprintf(file, "restitution = %.6f\n", body->restitution);
 			}
 		}
 

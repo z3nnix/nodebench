@@ -271,6 +271,7 @@ nb_result_t engine_init(engine_t* engine, int argc, char** argv) {
 	}
 
 	collision_state_init(&engine->collisions);
+	engine->physics = nb_physics_world_create();
 
 	if (!wren_vm_init(&engine->script_vm, engine)) { return NB_RESULT_ERROR_SCENE; }
 	engine->script_vm_ready = 1;
@@ -380,6 +381,9 @@ static void engine_apply_actions(engine_t* engine) {
 	if (input_was_pressed(input, "reset") && engine->scene.reset) {
 		engine->scene.reset(engine, engine->scene.context);
 		collision_state_init(&engine->collisions);
+		if (engine->physics && engine->scene_graph) {
+			nb_physics_world_build(engine->physics, engine->scene_graph, &engine->resources);
+		}
 		audio_stop_all(&engine->audio);
 		changed = 1;
 	}
@@ -407,10 +411,20 @@ void engine_update(engine_t* engine, float dt) {
 	if (engine->scene.update) { engine->scene.update(engine, engine->scene.context, dt); }
 
 	if (gameplay && !engine->paused && engine->scene_graph && engine->script_vm_ready) {
-		collision_events_t events;
-		if (collision_update(engine->scene_graph, &engine->collisions, &events)) {
-			for (int i = 0; i < events.count; i++) {
-				wren_vm_on_collision(&engine->script_vm, events.events[i].left, events.events[i].right);
+		if (engine->physics && engine->scene_graph->body_count > 0) {
+			nb_physics_events_t physics_events;
+			nb_physics_world_step(engine->physics, engine->scene_graph, dt, &physics_events);
+			for (int i = 0; i < physics_events.count; i++) {
+				wren_vm_on_collision(&engine->script_vm, physics_events.events[i].left, physics_events.events[i].right);
+			}
+		}
+
+		else {
+			collision_events_t events;
+			if (collision_update(engine->scene_graph, &engine->collisions, &events)) {
+				for (int i = 0; i < events.count; i++) {
+					wren_vm_on_collision(&engine->script_vm, events.events[i].left, events.events[i].right);
+				}
 			}
 		}
 	}
@@ -458,6 +472,11 @@ void engine_shutdown(engine_t* engine) {
 
 	if (engine->assets_ready) { asset_db_shutdown(&engine->assets); }
 	engine->assets_ready = 0;
+
+	if (engine->physics) {
+		nb_physics_world_destroy(engine->physics);
+		engine->physics = NULL;
+	}
 
 	if (engine->scene_ready && engine->scene.shutdown) { engine->scene.shutdown(engine, engine->scene.context); }
 	engine->scene_graph = NULL;
@@ -526,6 +545,9 @@ nb_result_t engine_run(int argc, char** argv) {
 			return result;
 		}
 		engine.scene_ready = 1;
+		if (engine.physics && engine.scene_graph) {
+			nb_physics_world_build(engine.physics, engine.scene_graph, &engine.resources);
+		}
 	}
 
 	engine_log_state(&engine);
