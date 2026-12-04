@@ -1,7 +1,7 @@
 CC := cc
 CFLAGS := -std=c11 -Wall -Wextra -Wpedantic -MMD -MP -I. -Isrc -Ibuild/generated -Ithird_party/joltc/include $(shell pkg-config --cflags sdl2)
 CXXFLAGS := -std=c++17 -Wall -Wextra -Wpedantic -MMD -MP -I. -Isrc -Ibuild/generated -Ithird_party/joltc/include $(shell pkg-config --cflags sdl2)
-LDFLAGS := $(shell pkg-config --libs sdl2) -lm
+LDFLAGS := $(shell pkg-config --libs sdl2) -lm -lz
 BUILD_DIR := build
 JOLTC_BUILD := $(BUILD_DIR)/joltc
 JOLTC_LIB := $(JOLTC_BUILD)/libjoltc.a
@@ -58,6 +58,9 @@ RESOURCE_CREATE_TEST_LIB_OBJ := $(filter-out $(BUILD_DIR)/main.o,$(OBJ))
 LAUNCHER_TEST_TARGET := $(BUILD_DIR)/test_launcher
 LAUNCHER_TEST_OBJ := $(BUILD_DIR)/test/test_launcher.o
 LAUNCHER_TEST_LIB_OBJ := $(filter-out $(BUILD_DIR)/main.o,$(OBJ))
+PNG_TEST_TARGET := $(BUILD_DIR)/test_png
+PNG_TEST_OBJ := $(BUILD_DIR)/test/test_png.o
+PNG_TEST_LIB_OBJ := $(BUILD_DIR)/resource/loader_ppm.o $(BUILD_DIR)/resource/loader_png.o $(BUILD_DIR)/render/color.o
 TEST_OUTPUT := $(BUILD_DIR)/test_frame.ppm
 TEST_LIB_OBJ := $(DYNAMIC_ARRAY_OBJ) $(BUILD_DIR)/core/math.o $(BUILD_DIR)/core/config.o $(BUILD_DIR)/render/color.o $(BUILD_DIR)/render/texture.o $(BUILD_DIR)/render/mesh.o $(BUILD_DIR)/render/material.o $(BUILD_DIR)/render/draw_list.o $(BUILD_DIR)/render/framebuffer.o $(BUILD_DIR)/render/renderer.o
 WREN_TEST_LIB_OBJ := $(DYNAMIC_ARRAY_OBJ) $(BUILD_DIR)/asset/asset_db.o $(BUILD_DIR)/core/math.o $(BUILD_DIR)/core/log.o $(BUILD_DIR)/core/platform.o $(BUILD_DIR)/scene/scene.o $(BUILD_DIR)/physics/collision.o $(BUILD_DIR)/physics/jolt_backend.o $(BUILD_DIR)/script/script.o $(BUILD_DIR)/script/wren_vm.o $(BUILD_DIR)/third_party/wren/wren.o $(BUILD_DIR)/resource/resource.o $(BUILD_DIR)/audio/audio.o $(BUILD_DIR)/audio/wav.o
@@ -129,6 +132,9 @@ $(RESOURCE_CREATE_TEST_TARGET): $(RESOURCE_CREATE_TEST_OBJ) $(RESOURCE_CREATE_TE
 $(LAUNCHER_TEST_TARGET): $(LAUNCHER_TEST_OBJ) $(LAUNCHER_TEST_LIB_OBJ)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS) $(PHYSICS_LDFLAGS)
 
+$(PNG_TEST_TARGET): $(PNG_TEST_OBJ) $(PNG_TEST_LIB_OBJ)
+	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
+
 $(JOLTC_STAMP): $(JOLTC_SOURCES)
 	mkdir -p $(JOLTC_BUILD)
 	cmake -S third_party/joltc -B $(JOLTC_BUILD) -DJPH_MASTER_PROJECT=OFF -DJOLT_PHYSICS_ROOT=$(CURDIR)/third_party/JoltPhysics -DCMAKE_BUILD_TYPE=Distribution -DBUILD_SHARED_LIBS=OFF -DJPH_USE_DX12=OFF -DJPH_USE_VK=OFF -DJPH_USE_MTL=OFF -DJPH_USE_CPU_COMPUTE=OFF -DENABLE_OBJECT_STREAM=OFF
@@ -160,7 +166,7 @@ run: all
 smoke: all
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 20s ./$(TARGET) --mode=launcher --max_frames=60
 
-test: $(TEST_TARGET) $(SCENE_TEST_TARGET) $(WREN_TEST_TARGET) $(COLLISION_TEST_TARGET) $(PHYSICS_TEST_TARGET) $(AUDIO_TEST_TARGET) $(DEPTH_TEST_TARGET) $(EDITOR_FS_TEST_TARGET) $(EDITOR_DND_TEST_TARGET) $(CONFIG_ROOT_TEST_TARGET) $(SCENE_DOC_TEST_TARGET) $(ASSET_DB_TEST_TARGET) $(ASSET_SOURCE_TEST_TARGET) $(EXPORT_TEST_TARGET) $(EDITOR_LIFECYCLE_TEST_TARGET) $(DYNAMIC_TEST_TARGET) $(RESOURCE_CREATE_TEST_TARGET) $(LAUNCHER_TEST_TARGET)
+test: $(TEST_TARGET) $(SCENE_TEST_TARGET) $(WREN_TEST_TARGET) $(COLLISION_TEST_TARGET) $(PHYSICS_TEST_TARGET) $(AUDIO_TEST_TARGET) $(DEPTH_TEST_TARGET) $(EDITOR_FS_TEST_TARGET) $(EDITOR_DND_TEST_TARGET) $(CONFIG_ROOT_TEST_TARGET) $(SCENE_DOC_TEST_TARGET) $(ASSET_DB_TEST_TARGET) $(ASSET_SOURCE_TEST_TARGET) $(EXPORT_TEST_TARGET) $(EDITOR_LIFECYCLE_TEST_TARGET) $(DYNAMIC_TEST_TARGET) $(RESOURCE_CREATE_TEST_TARGET) $(LAUNCHER_TEST_TARGET) $(PNG_TEST_TARGET)
 	./$(ASSET_DB_TEST_TARGET)
 	./$(ASSET_SOURCE_TEST_TARGET)
 	./$(EXPORT_TEST_TARGET)
@@ -178,6 +184,7 @@ test: $(TEST_TARGET) $(SCENE_TEST_TARGET) $(WREN_TEST_TARGET) $(COLLISION_TEST_T
 	./$(DYNAMIC_TEST_TARGET)
 	./$(RESOURCE_CREATE_TEST_TARGET)
 	./$(LAUNCHER_TEST_TARGET)
+	./$(PNG_TEST_TARGET)
 	./$(TEST_TARGET) $(TEST_OUTPUT)
 	@read -r expected < tests/golden.sha256; \
 	actual=$$(sha256sum $(TEST_OUTPUT) | cut -d' ' -f1); \
@@ -205,3 +212,4 @@ clean:
 -include $(DYNAMIC_TEST_OBJ:.o=.d)
 -include $(RESOURCE_CREATE_TEST_OBJ:.o=.d)
 -include $(LAUNCHER_TEST_OBJ:.o=.d)
+-include $(PNG_TEST_OBJ:.o=.d)

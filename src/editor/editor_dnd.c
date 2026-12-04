@@ -13,7 +13,7 @@ nb_resource_kind_t editor_dnd_kind_for_path(const char* path) {
 	if (strcmp(ext, "obj") == 0) { return NB_RESOURCE_KIND_MESH; }
 	if (strcmp(ext, "tres") == 0) { return NB_RESOURCE_KIND_MATERIAL; }
 	if (strcmp(ext, "wren") == 0) { return NB_RESOURCE_KIND_SCRIPT; }
-	if (strcmp(ext, "ppm") == 0 || strcmp(ext, "bmp") == 0) { return NB_RESOURCE_KIND_TEXTURE; }
+	if (strcmp(ext, "ppm") == 0 || strcmp(ext, "bmp") == 0 || strcmp(ext, "png") == 0) { return NB_RESOURCE_KIND_TEXTURE; }
 	if (strcmp(ext, "clut") == 0) { return NB_RESOURCE_KIND_PALETTE; }
 	if (strcmp(ext, "wav") == 0) { return NB_RESOURCE_KIND_AUDIO; }
 	return NB_RESOURCE_KIND_NONE;

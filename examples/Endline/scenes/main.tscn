@@ -1,0 +1,45 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Mesh" path="res://primitive/cube" id="mesh_prim_cube"]
+[ext_resource type="NBPS1Material" path="res://primitive/default.tres" id="mat_prim_default"]
+[ext_resource type="Mesh" path="res://assets/source/car.obj" uuid="640548c5-f9a4-4c86-bde7-11cea28655c4" id="mesh_asset"]
+[ext_resource type="NBPS1Material" path="res://assets/car.tres" uuid="9bb1e150-4579-4752-bd82-4cc372128ddd" id="mat_asset"]
+[ext_resource type="WrenScript" path="res://scripts/player.wren" uuid="1c8e2766-d661-4fd7-8c13-dc9b3370e1de" id="script_asset"]
+
+[node name="Root" type="Node3D" parent="."]
+
+[node name="StaticBody3D" type="StaticBody3D" parent="Root"]
+transform = Transform3D(43.487144, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 32.938957, 0.000000, -5.940000, 0.000000)
+collider_shape = "aabb"
+collider_extents = Vector3(0.500000, 0.500000, 0.500000)
+mass = 1.000000
+friction = 0.500000
+restitution = 0.000000
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="StaticBody3D"]
+transform = Transform3D(1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, -1.110000, 0.000000)
+mesh = ExtResource("mesh_prim_cube")
+material = ExtResource("mat_prim_default")
+
+[node name="CharacterBody3D" type="CharacterBody3D" parent="Root"]
+transform = Transform3D(1.000000, 0.000000, 0.000000, 0.000000, 1.000000, 0.000000, 0.000000, 0.000000, 1.000000, -0.030000, 0.000000, 0.000000)
+collider_shape = "aabb"
+collider_extents = Vector3(0.500000, 0.500000, 0.500000)
+mass = 1.000000
+friction = 0.500000
+restitution = 0.000000
+script = ExtResource("script_asset")
+
+[node name="MeshInstance3D2" type="MeshInstance3D" parent="CharacterBody3D"]
+transform = Transform3D(0.030000, 0.000000, 0.000000, 0.000000, 0.030000, 0.000000, 0.000000, 0.000000, 0.030000, 0.114348, 0.000000, 0.102684)
+mesh = ExtResource("mesh_asset")
+material = ExtResource("mat_asset")
+
+[node name="Camera3D" type="Camera3D" parent="CharacterBody3D"]
+transform = Transform3D(0.506220, 0.000000, 0.862404, 0.000000, 1.000000, 0.000000, -0.862404, 0.000000, 0.506220, 8.520000, 5.770000, 0.000000)
+fov = 60.000000
+near = 0.100000
+far = 1000.000000
+target = Vector3(0.000000, 0.000000, 0.000000)
+up = Vector3(0.000000, 1.000000, 0.000000)
+

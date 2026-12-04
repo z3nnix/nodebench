@@ -7,6 +7,7 @@
 
 #include "render/color.h"
 #include "resource/loader.h"
+#include "resource/loader_png.h"
 
 static int read_token(FILE* file, char* token, size_t size) {
 	char word[1024];
@@ -158,18 +159,27 @@ static int image_load_stream(FILE* file, image_t* image) {
 	image->height = 0;
 	image->rgb = NULL;
 
-	uint8_t magic[2] = { 0, 0 };
+	uint8_t magic[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
 	if (fread(magic, 1, 2, file) != 2) {
 		return 0;
 	}
 
 	int ok = 0;
 
-	if (magic[0] == 'P' && (magic[1] == '3' || magic[1] == '6')) {
+	if (magic[0] == 0x89 && magic[1] == 'P') {
+		if (fread(magic + 2, 1, 6, file) != 6 || fseek(file, 0, SEEK_SET) != 0) {
+			return 0;
+		}
+		ok = image_load_png_stream(file, image);
+	}
+
+	else if (magic[0] == 'P' && (magic[1] == '3' || magic[1] == '6')) {
+		if (fseek(file, 2, SEEK_SET) != 0) { return 0; }
 		ok = image_load_ppm(file, image, magic[1] == '6');
 	}
 
 	else if (magic[0] == 'B' && magic[1] == 'M') {
+		if (fseek(file, 2, SEEK_SET) != 0) { return 0; }
 		ok = image_load_bmp(file, image);
 	}
 

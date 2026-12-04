@@ -1,0 +1,19 @@
+[gd_resource type="NBPS1Material" load_steps=9 format=3]
+
+[ext_resource type="" path="" id=""]
+[ext_resource type="" path="" id=""]
+[ext_resource type="" path="" id=""]
+[ext_resource type="" path="" id=""]
+[ext_resource type="" path="" id=""]
+[ext_resource type="" path="" id=""]
+[ext_resource type="" path="" id=""]
+[ext_resource type="Texture2D" path="res://assets/source/car_Albedo.png" uuid="85cf2932-3826-4c96-b906-e389f201f001" id="8_tex"]
+
+[resource]
+resource_name = "car.tres"
+texture = ExtResource("8_tex")
+blend_mode = "none"
+shade_mode = "gouraud"
+fog_enabled = true
+vertex_color_tint = Color(0.980392, 0.980392, 0.980392, 0.682353)
+transparent_index = 65535

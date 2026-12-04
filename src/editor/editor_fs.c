@@ -317,7 +317,7 @@ static int editor_fs_ext_equals(const char* path, const char* ext) {
 
 int editor_fs_is_external_text(const char* path) {
 	if (!path || !*path || editor_fs_is_dir(path)) { return 0; }
-	const char* internal_exts[] = { "tscn", "tres", "clut", "wav", "obj", "ppm", "meta" };
+	const char* internal_exts[] = { "tscn", "tres", "clut", "wav", "obj", "ppm", "png", "meta" };
 	for (size_t i = 0; i < sizeof(internal_exts) / sizeof(internal_exts[0]); i++) {
 		if (editor_fs_ext_equals(path, internal_exts[i])) { return 0; }
 	}

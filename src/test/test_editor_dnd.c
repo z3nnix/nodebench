@@ -11,6 +11,7 @@ int main(void) {
 	if (editor_dnd_kind_for_path("script.wren") != NB_RESOURCE_KIND_SCRIPT) { return 1; }
 	if (editor_dnd_kind_for_path("tile.ppm") != NB_RESOURCE_KIND_TEXTURE) { return 1; }
 	if (editor_dnd_kind_for_path("tile.bmp") != NB_RESOURCE_KIND_TEXTURE) { return 1; }
+	if (editor_dnd_kind_for_path("tile.png") != NB_RESOURCE_KIND_TEXTURE) { return 1; }
 	if (editor_dnd_kind_for_path("colors.clut") != NB_RESOURCE_KIND_PALETTE) { return 1; }
 	if (editor_dnd_kind_for_path("sound.wav") != NB_RESOURCE_KIND_AUDIO) { return 1; }
 	if (editor_dnd_kind_for_path("blob.bin") != NB_RESOURCE_KIND_NONE) { return 1; }

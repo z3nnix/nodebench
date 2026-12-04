@@ -960,7 +960,7 @@ static void editor_tres_default_paths(editor_t* editor, char* texture, size_t te
 	for (int i = 0; i < editor->engine->assets.count; i++) {
 		const char* path = editor->engine->assets.entries[i].path;
 		const char* ext = editor_fs_ext(path);
-		if (!has_texture && strcmp(ext, "ppm") == 0) {
+		if (!has_texture && (strcmp(ext, "ppm") == 0 || strcmp(ext, "png") == 0)) {
 			snprintf(texture, texture_cap, "res://%.*s", (int)texture_cap - 7, path);
 			has_texture = 1;
 		}
@@ -2074,7 +2074,7 @@ static int editor_explorer_type_index(const char* path) {
 	if (strcmp(ext, "tscn") == 0) { return 2; }
 	if (strcmp(ext, "tres") == 0) { return 3; }
 	if (strcmp(ext, "obj") == 0) { return 4; }
-	if (strcmp(ext, "ppm") == 0 || strcmp(ext, "clut") == 0) { return 5; }
+	if (strcmp(ext, "ppm") == 0 || strcmp(ext, "png") == 0 || strcmp(ext, "clut") == 0) { return 5; }
 	if (strcmp(ext, "wav") == 0) { return 6; }
 	if (strcmp(ext, "wren") == 0) { return 7; }
 	return 8;
@@ -4465,7 +4465,7 @@ static int editor_picker_accepts(editor_picker_kind_t kind, const char* ext) {
 	if (!ext) { return 0; }
 	if (kind == NB_EDITOR_PICKER_MESH) { return strcmp(ext, "obj") == 0; }
 	if (kind == NB_EDITOR_PICKER_MATERIAL) { return strcmp(ext, "tres") == 0; }
-	if (kind == NB_EDITOR_PICKER_TEXTURE) { return strcmp(ext, "ppm") == 0 || strcmp(ext, "bmp") == 0; }
+	if (kind == NB_EDITOR_PICKER_TEXTURE) { return strcmp(ext, "ppm") == 0 || strcmp(ext, "bmp") == 0 || strcmp(ext, "png") == 0; }
 	if (kind == NB_EDITOR_PICKER_PALETTE) { return strcmp(ext, "clut") == 0; }
 	return strcmp(ext, "wren") == 0;
 }
@@ -4975,19 +4975,59 @@ static const char* editor_resource_display(engine_t* engine, nb_resource_kind_t 
 	return ext->path;
 }
 
+static int editor_inspector_detach_resource(editor_t* editor, engine_t* engine, editor_picker_kind_t kind) {
+	if (!editor || !engine || !engine->scene_graph || editor->selected_entity == NB_ENTITY_INVALID) { return 0; }
+
+	node_t* node = scene_get_node(engine->scene_graph, editor->selected_entity);
+	if (!node) { return 0; }
+
+	if (kind == NB_EDITOR_PICKER_SCRIPT) {
+		if (!(node->components & NB_NODE_COMPONENT_SCRIPT)) { return 0; }
+	}
+	else {
+		if (!(node->components & NB_NODE_COMPONENT_MESH_RENDERER)) { return 0; }
+		mesh_renderer_t* renderer = scene_get_mesh_renderer(engine->scene_graph, node->id);
+		if (!renderer) { return 0; }
+		if (kind == NB_EDITOR_PICKER_MESH && renderer->mesh == NB_RESOURCE_INVALID_ID) { return 0; }
+		if (kind == NB_EDITOR_PICKER_MATERIAL && renderer->material == NB_RESOURCE_INVALID_ID) { return 0; }
+	}
+
+	editor_history_push(editor, engine);
+	node = scene_get_node(engine->scene_graph, editor->selected_entity);
+	if (!node) { return 0; }
+
+	if (kind == NB_EDITOR_PICKER_SCRIPT) {
+		node->script = NB_RESOURCE_INVALID_ID;
+		node->script_instance = NULL;
+		node->script_module[0] = '\0';
+		node->components &= ~NB_NODE_COMPONENT_SCRIPT;
+	}
+	else {
+		mesh_renderer_t* renderer = scene_get_mesh_renderer(engine->scene_graph, node->id);
+		if (!renderer) { return 0; }
+		if (kind == NB_EDITOR_PICKER_MESH) { renderer->mesh = NB_RESOURCE_INVALID_ID; }
+		else { renderer->material = NB_RESOURCE_INVALID_ID; }
+		scene_rebuild_cache(engine->scene_graph);
+	}
+
+	engine->scene_doc.dirty = 1;
+	editor_set_status(editor, "resource detached");
+	return 1;
+}
+
 static void editor_inspector_resource_button(editor_t* editor, engine_t* engine, const char* label, const char* text, const char* path, editor_picker_kind_t kind, float* rect) {
 	struct nk_context* ctx = (struct nk_context*)editor->nk_ctx;
-	float widths[2];
+	float widths[3];
 	float avail = ctx->current->layout->bounds.w;
-	if (avail < 140.0f) { avail = 140.0f; }
+	if (avail < 170.0f) { avail = 170.0f; }
 	widths[0] = 82.0f;
-	widths[1] = avail - 82.0f;
-	nk_layout_row(ctx, NK_STATIC, 22, 2, widths);
+	widths[1] = avail - 112.0f;
+	widths[2] = 30.0f;
+	nk_layout_row(ctx, NK_STATIC, 22, 3, widths);
 	nk_label(ctx, label, NK_TEXT_LEFT);
 	char caption[128];
 	snprintf(caption, sizeof(caption), "%s", text && *text ? text : "none");
-	struct nk_rect bounds = nk_layout_widget_bounds(ctx);
-	nk_button_label(ctx, caption);
+	struct nk_rect bounds = nk_rect(ctx->current->layout->at_x, ctx->current->layout->at_y, widths[1], ctx->current->layout->row.height);
 	if (rect) {
 		rect[0] = bounds.x;
 		rect[1] = bounds.y;
@@ -4999,7 +5039,7 @@ static void editor_inspector_resource_button(editor_t* editor, engine_t* engine,
 		else if (kind == NB_EDITOR_PICKER_SCRIPT) { target = NB_EDITOR_DND_INSPECTOR_SCRIPT; }
 		editor_dnd_highlight(editor, ctx, rect, target);
 	}
-	if (nk_input_is_mouse_pressed(&ctx->input, NK_BUTTON_LEFT) && nk_input_is_mouse_hovering_rect(&ctx->input, bounds)) {
+	if (nk_button_label(ctx, caption)) {
 		if ((kind == NB_EDITOR_PICKER_SCRIPT || kind == NB_EDITOR_PICKER_MATERIAL) && editor_inspector_edit_resource(editor, engine, kind, path)) {
 			return;
 		}
@@ -5021,6 +5061,9 @@ static void editor_inspector_resource_button(editor_t* editor, engine_t* engine,
 		editor->picker.rect[1] = bounds.y + bounds.h;
 		editor->picker.rect[2] = bounds.w;
 		editor->picker.rect[3] = 0.0f;
+	}
+	if (nk_button_label(ctx, "X")) {
+		editor_inspector_detach_resource(editor, engine, kind);
 	}
 }
 
